@@ -4,6 +4,6 @@
     "buildCommand": "pnpm install --no-frozen-lockfile && pnpm run verify:deploy && pnpm --filter @workspace/diarias run build"
   },
   "deploy": {
-    "startCommand": "pnpm --filter @workspace/diarias run serve"
+    "startCommand": "NODE_ENV=production pnpm --filter @workspace/diarias run serve"
   }
 }
