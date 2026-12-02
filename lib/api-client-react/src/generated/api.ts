@@ -80,6 +80,7 @@ import type {
   UserCreate,
   UserDiariasEnablement,
   UserDiariasEnablementResult,
+  UserProviderLinkInput,
   UserSyncReport,
   UserSyncReportLookup,
   UserSyncReportPage,
@@ -564,6 +565,77 @@ export const useCreateUser = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getCreateUserMutationOptions(options));
+    }
+
+export const getLinkExistingProviderToUserUrl = () => {
+
+
+
+
+  return `/api/users/link-provider`
+}
+
+/**
+ * @summary Create a user access account linked to an existing provider (admin only)
+ */
+export const linkExistingProviderToUser = async (userProviderLinkInput: UserProviderLinkInput, options?: RequestInit): Promise<User> => {
+
+  return customFetch<User>(getLinkExistingProviderToUserUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(userProviderLinkInput)
+  }
+);}
+
+
+
+
+
+export const getLinkExistingProviderToUserMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkExistingProviderToUser>>, TError,{data: BodyType<UserProviderLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof linkExistingProviderToUser>>, TError,{data: BodyType<UserProviderLinkInput>}, TContext> => {
+
+const mutationKey = ['linkExistingProviderToUser'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkExistingProviderToUser>>, {data: BodyType<UserProviderLinkInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  linkExistingProviderToUser(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LinkExistingProviderToUserMutationResult = NonNullable<Awaited<ReturnType<typeof linkExistingProviderToUser>>>
+    export type LinkExistingProviderToUserMutationBody = BodyType<UserProviderLinkInput>
+    export type LinkExistingProviderToUserMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Create a user access account linked to an existing provider (admin only)
+ */
+export const useLinkExistingProviderToUser = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkExistingProviderToUser>>, TError,{data: BodyType<UserProviderLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof linkExistingProviderToUser>>,
+        TError,
+        {data: BodyType<UserProviderLinkInput>},
+        TContext
+      > => {
+      return useMutation(getLinkExistingProviderToUserMutationOptions(options));
     }
 
 export const getSyncUsersUrl = () => {

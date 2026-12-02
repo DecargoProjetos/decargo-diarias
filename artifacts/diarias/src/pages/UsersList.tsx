@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
-import { useGetMe, useListUsers, useCreateUser, useUpdateUser, useDeleteUser, useSyncUsers } from '@workspace/api-client-react';
+import {
+  useGetMe, useListUsers, useCreateUser, useLinkExistingProviderToUser,
+  useUpdateUser, useDeleteUser, useSyncUsers,
+} from '@workspace/api-client-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +19,7 @@ export default function UsersList() {
   const { data: currentUser } = useGetMe();
   const { data: users, isLoading, refetch } = useListUsers({ query: { enabled: currentUser?.role === 'admin', queryKey: ['listUsers'] } });
   const createUser = useCreateUser();
+  const linkExistingProvider = useLinkExistingProviderToUser();
   const updateUser = useUpdateUser();
   const deleteUser = useDeleteUser();
   const syncUsers = useSyncUsers();
@@ -25,6 +29,9 @@ export default function UsersList() {
   const [editForm, setEditForm] = useState({ name: '', email: '' });
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newUser, setNewUser] = useState(EMPTY_NEW_USER);
+  const [existingProvider, setExistingProvider] = useState<{
+    id: number; name: string; expectedEmail: string;
+  } | null>(null);
 
   const [searchName, setSearchName] = useState('');
   const [filterRole, setFilterRole] = useState<'todos' | string>('todos');
@@ -91,6 +98,7 @@ export default function UsersList() {
 
   const handleCreateUser = () => {
     if (!newUser.name || !newUser.email || !newUser.role) return;
+    setExistingProvider(null);
     createUser.mutate(
       {
         data: {
@@ -106,9 +114,58 @@ export default function UsersList() {
           setNewUser(EMPTY_NEW_USER);
           refetch();
         },
-        onError: (err: any) => toast({ title: 'Erro ao criar usuário', description: err?.message, variant: 'destructive' }),
+        onError: (err: any) => {
+          const data = err?.data;
+          if (data?.code === 'PROVIDER_ALREADY_REGISTERED' &&
+              data?.matchedBy === 'email' &&
+              Number.isSafeInteger(data?.providerId) &&
+              typeof data?.providerName === 'string') {
+            setExistingProvider({
+              id: data.providerId,
+              name: data.providerName,
+              expectedEmail: newUser.email.trim().toLowerCase(),
+            });
+            return;
+          }
+          toast({ title: 'Erro ao criar usuário', description: err?.message, variant: 'destructive' });
+        },
       }
     );
+  };
+
+  const handleLinkExistingProvider = () => {
+    if (!existingProvider) return;
+    linkExistingProvider.mutate({
+      data: {
+        providerId: existingProvider.id,
+        expectedName: existingProvider.name,
+        expectedEmail: existingProvider.expectedEmail,
+        role: newUser.role as any,
+        confirmed: true,
+      },
+    }, {
+      onSuccess: () => {
+        const isManager = newUser.role === 'gestor';
+        toast({
+          title: 'Acesso criado e vinculado.',
+          description: isManager
+            ? 'Os dados do prestador foram preservados. Atribua o gestor a uma equipe em Equipes para definir o escopo de acesso.'
+            : 'Os dados existentes em Pessoas foram preservados.',
+        });
+        setIsCreateOpen(false);
+        setNewUser(EMPTY_NEW_USER);
+        setExistingProvider(null);
+        refetch();
+      },
+      onError: (err: any) => {
+        setExistingProvider(null);
+        toast({
+          title: 'Não foi possível vincular o cadastro',
+          description: err?.message ?? 'Atualize a lista de Pessoas e confira os dados antes de tentar novamente.',
+          variant: 'destructive',
+        });
+      },
+    });
   };
 
   const handleSync = () => {
@@ -132,7 +189,11 @@ export default function UsersList() {
           <p className="text-muted-foreground mt-1">Gerencie os acessos ao sistema.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => { setNewUser(EMPTY_NEW_USER); setIsCreateOpen(true); }}>
+          <Button variant="outline" onClick={() => {
+            setNewUser(EMPTY_NEW_USER);
+            setExistingProvider(null);
+            setIsCreateOpen(true);
+          }}>
             <UserPlus className="w-4 h-4 mr-2" />
             Novo usuário
           </Button>
@@ -153,8 +214,12 @@ export default function UsersList() {
               <label className="text-sm font-medium">Nome</label>
               <Input
                 value={newUser.name}
-                onChange={e => setNewUser({ ...newUser, name: e.target.value })}
+                onChange={e => {
+                  setExistingProvider(null);
+                  setNewUser({ ...newUser, name: e.target.value });
+                }}
                 placeholder="Nome completo"
+                data-testid="input-new-user-name"
               />
             </div>
             <div>
@@ -162,8 +227,12 @@ export default function UsersList() {
               <Input
                 type="email"
                 value={newUser.email}
-                onChange={e => setNewUser({ ...newUser, email: e.target.value })}
+                onChange={e => {
+                  setExistingProvider(null);
+                  setNewUser({ ...newUser, email: e.target.value });
+                }}
                 placeholder="email@exemplo.com"
+                data-testid="input-new-user-email"
               />
             </div>
             <div>
@@ -172,6 +241,7 @@ export default function UsersList() {
                 className="w-full h-9 rounded border border-input bg-background px-2 text-sm shadow-sm"
                 value={newUser.role}
                 onChange={e => setNewUser({ ...newUser, role: e.target.value })}
+                data-testid="select-new-user-role"
               >
                 <option value="admin">Administrador</option>
                 <option value="gestor">Gestor</option>
@@ -180,11 +250,36 @@ export default function UsersList() {
               </select>
             </div>
           </div>
+          {existingProvider && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" data-testid="notice-existing-provider">
+              <p>
+                <strong>{existingProvider.name}</strong> já está cadastrado como prestador em Pessoas com este e-mail.
+                Nenhum usuário foi criado.
+              </p>
+              <p className="mt-2">
+                Confirmar criará somente o acesso com o papel selecionado e manterá os dados do prestador.
+                Se o papel for Gestor, a equipe deverá ser atribuída depois em Equipes.
+              </p>
+            </div>
+          )}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setIsCreateOpen(false)}>Cancelar</Button>
+            <Button variant="ghost" onClick={() => {
+              setIsCreateOpen(false);
+              setExistingProvider(null);
+            }}>Cancelar</Button>
+            {existingProvider && (
+              <Button
+                onClick={handleLinkExistingProvider}
+                disabled={linkExistingProvider.isPending}
+                className="bg-indigo-600 hover:bg-indigo-700"
+                data-testid="button-link-existing-provider"
+              >
+                {linkExistingProvider.isPending ? 'Vinculando...' : 'Confirmar vínculo e criar acesso'}
+              </Button>
+            )}
             <Button
               onClick={handleCreateUser}
-              disabled={!newUser.name || !newUser.email || createUser.isPending}
+              disabled={!newUser.name || !newUser.email || createUser.isPending || !!existingProvider}
               className="bg-indigo-600 hover:bg-indigo-700"
             >
               Criar usuário

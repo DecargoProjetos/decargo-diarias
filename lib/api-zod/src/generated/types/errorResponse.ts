@@ -5,7 +5,12 @@
  * Controle de Diárias de Prestadores de Serviços
  * OpenAPI spec version: 0.1.0
  */
+import type { ErrorResponseMatchedBy } from './errorResponseMatchedBy';
 
 export interface ErrorResponse {
   error: string;
+  code?: string;
+  providerId?: number;
+  providerName?: string;
+  matchedBy?: ErrorResponseMatchedBy;
 }

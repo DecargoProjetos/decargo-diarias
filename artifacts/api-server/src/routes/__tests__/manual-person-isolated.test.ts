@@ -9,17 +9,20 @@ const state = vi.hoisted(() => ({
   users: [] as Record<string, unknown>[],
   providers: [] as Record<string, unknown>[],
   teams: [] as Record<string, unknown>[],
-  insert: vi.fn(), audit: vi.fn(), transaction: vi.fn(),
+  audits: [] as Record<string, unknown>[],
+  insert: vi.fn(), providerUpdate: vi.fn(), audit: vi.fn(), transaction: vi.fn(),
   update: vi.fn(), remove: vi.fn(),
 }));
 vi.mock("@workspace/db", () => {
   const usersTable = { id: "id", name: "users", email: "email" };
-  const providersTable = { name: "providers", email: "email" };
+  const providersTable = { id: "id", name: "providers", email: "email", localReference: "local_reference", updatedAt: "updated_at" };
   const teamsTable = { name: "teams", id: "id" };
+  const auditLogsTable = { name: "audit_logs" };
   const rows = (table: unknown) => table === usersTable ? state.users
-    : table === providersTable ? state.providers : state.teams;
+    : table === providersTable ? state.providers
+      : table === auditLogsTable ? state.audits : state.teams;
   return {
-    usersTable, providersTable, teamsTable, auditLogsTable: {},
+    usersTable, providersTable, teamsTable, auditLogsTable,
     db: {
       delete: () => ({
         where: () => ({ returning: async () => {
@@ -39,6 +42,7 @@ vi.mock("@workspace/db", () => {
                   limit: async () => [...rows(table)],
                   for: async () => [...rows(table)],
                 }),
+                for: async () => [...rows(table)],
               });
             },
           }),
@@ -49,6 +53,19 @@ vi.mock("@workspace/db", () => {
               rows(table).push(record);
               return { returning: async () => [record] };
             },
+          }),
+          update: (table: unknown) => ({
+            set: (value: Record<string, unknown>) => ({
+              where: () => ({
+                returning: async () => {
+                  state.providerUpdate(table, value);
+                  const provider = state.providers.find(candidate => candidate.localReference == null);
+                  if (!provider) return [];
+                  Object.assign(provider, value);
+                  return [{ id: provider.id }];
+                },
+              }),
+            }),
           }),
         });
       },
@@ -92,8 +109,9 @@ beforeAll(async () => {
 });
 afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())); });
 beforeEach(() => {
-  state.users = []; state.providers = []; state.teams = [];
+  state.users = []; state.providers = []; state.teams = []; state.audits = [];
   vi.clearAllMocks();
+  state.providerUpdate.mockImplementation(() => {});
 });
 
 const create = (body: unknown, role = "admin") => fetch(`${base}/users`, {
@@ -137,7 +155,7 @@ describe("POST /users manual registration (isolated)", () => {
     const response = await create(person);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
-      code: "PERSON_ALREADY_REGISTERED",
+      code: "PROVIDER_ALREADY_REGISTERED",
       error: expect.stringContaining("cadastro de prestador"),
     });
     expect(state.providers).toEqual(before);
@@ -159,15 +177,90 @@ describe("POST /users manual registration (isolated)", () => {
   });
 
   it("distinguishes a provider-only duplicate matched by email", async () => {
-    state.providers = [{ name: "Lucas Oliveira Leon", email: "lucasoliveiraleon@gmail.com", active: true }];
+    state.providers = [{ id: 456, name: "Lucas Oliveira Leon", email: "lucasoliveiraleon@gmail.com", active: true }];
     const response = await create({
       name: "Lucas Leon", email: "lucasoliveiraleon@gmail.com", role: "gestor",
     });
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
-      code: "PERSON_ALREADY_REGISTERED",
+      code: "PROVIDER_ALREADY_REGISTERED",
       error: expect.stringContaining('cadastro de prestador chamado "Lucas Oliveira Leon"'),
+      providerId: 456,
+      providerName: "Lucas Oliveira Leon",
+      matchedBy: "email",
     });
+    expect(state.insert).not.toHaveBeenCalled();
+  });
+
+  it("links an existing provider to a newly confirmed access account without rewriting the provider", async () => {
+    state.providers = [{
+      id: 456, decargoId: "people-96", localReference: null, name: "Lucas Oliveira Leon",
+      email: "lucasoliveiraleon@gmail.com", teamId: 12, active: true, dailyRate: "122.50",
+      cnpj: "12345678000199", syncedAt: "2026-01-01T00:00:00Z",
+    }];
+    const response = await fetch(`${base}/users/link-provider`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-test-role": "admin" },
+      body: JSON.stringify({
+        providerId: 456, expectedName: "Lucas Oliveira Leon",
+        expectedEmail: "lucasoliveiraleon@gmail.com", role: "gestor", confirmed: true,
+      }),
+    });
+    expect(response.status).toBe(201);
+    const created = CreateUserResponse.parse(await response.json());
+    expect(created).toMatchObject({
+      id: 101, name: "Lucas Oliveira Leon", email: "lucasoliveiraleon@gmail.com",
+      role: "gestor", active: true, teamId: null,
+    });
+    expect(state.users).toHaveLength(1);
+    expect(state.providers[0]).toMatchObject({
+      id: 456, decargoId: "people-96", name: "Lucas Oliveira Leon",
+      email: "lucasoliveiraleon@gmail.com", teamId: 12, active: true, dailyRate: "122.50",
+      cnpj: "12345678000199", localReference: "local-user:101",
+    });
+    expect(state.audits).toEqual(expect.arrayContaining([
+      expect.objectContaining({ entityType: "user", action: "acesso criado por vínculo explícito com prestador" }),
+      expect.objectContaining({ entityType: "provider", action: "acesso local vinculado" }),
+    ]));
+  });
+
+  it("does not link when the confirmed identity snapshot changed", async () => {
+    state.providers = [{
+      id: 456, decargoId: "people-96", localReference: null,
+      name: "Lucas Oliveira Leon", email: "lucas@example.invalid",
+    }];
+    const response = await fetch(`${base}/users/link-provider`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-test-role": "admin" },
+      body: JSON.stringify({
+        providerId: 456, expectedName: "Lucas Oliveira Leon",
+        expectedEmail: "lucasoliveiraleon@gmail.com", role: "gestor", confirmed: true,
+      }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "PROVIDER_IDENTITY_CHANGED" });
+    expect(state.users).toHaveLength(0);
+    expect(state.providers[0].localReference).toBeNull();
+    expect(state.insert).not.toHaveBeenCalled();
+  });
+
+  it("does not link an email shared by multiple providers", async () => {
+    state.providers = [
+      { id: 456, decargoId: "people-96", localReference: null, name: "Lucas Oliveira Leon", email: "lucas@example.invalid" },
+      { id: 457, decargoId: "people-97", localReference: null, name: "Lucas Oliveira Leon", email: "LUCAS@example.invalid" },
+    ];
+    const response = await fetch(`${base}/users/link-provider`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-test-role": "admin" },
+      body: JSON.stringify({
+        providerId: 456, expectedName: "Lucas Oliveira Leon",
+        expectedEmail: "lucas@example.invalid", role: "gestor", confirmed: true,
+      }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "PROVIDER_IDENTITY_AMBIGUOUS" });
+    expect(state.users).toHaveLength(0);
+    expect(state.providers.every(provider => provider.localReference == null)).toBe(true);
     expect(state.insert).not.toHaveBeenCalled();
   });
 

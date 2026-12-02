@@ -136,6 +136,43 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /users/link-provider:
+    post:
+      operationId: linkExistingProviderToUser
+      tags: [users]
+      summary: Create a user access account linked to an existing provider (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserProviderLinkInput"
+      responses:
+        "201":
+          description: Access created and linked to the existing provider
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Invalid confirmation or identity snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Provider no longer exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Identity is ambiguous, already linked, or access already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /users/sync:
     post:
       operationId: syncUsers
@@ -1867,6 +1904,15 @@ components:
       properties:
         error:
           type: string
+        code:
+          type: string
+        providerId:
+          type: integer
+        providerName:
+          type: string
+        matchedBy:
+          type: string
+          enum: [email, name]
       required: [error]
 
     MessageResponse:
@@ -2062,6 +2108,23 @@ components:
           minimum: 0
           maximum: 99999999.99
       required: [name, email, role]
+
+    UserProviderLinkInput:
+      type: object
+      properties:
+        providerId: { type: integer, minimum: 1 }
+        expectedName: { type: string, minLength: 1, maxLength: 200 }
+        expectedEmail:
+          type: string
+          pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
+          maxLength: 254
+        role:
+          type: string
+          enum: [admin, gestor, prestador, funcionario]
+        confirmed:
+          type: boolean
+          enum: [true]
+      required: [providerId, expectedName, expectedEmail, role, confirmed]
 
     # ── TEAMS ────────────────────────────────────────────────────────────
     Team:

@@ -92,7 +92,7 @@ describe("Manual person registration", () => {
       name: `__TESTE   JOSE ${suffix}`, email: `other-name-${suffix}@test.invalid`, role: "admin",
     });
     expect(response.status).toBe(409);
-    expect(response.result.code).toBe("PERSON_ALREADY_REGISTERED");
+    expect(response.result.code).toBe("PROVIDER_ALREADY_REGISTERED");
   });
 
   it("checks inactive synced providers without email", async () => {

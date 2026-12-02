@@ -1,11 +1,13 @@
 import { randomUUID } from "crypto";
 import { Router } from "express";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/requireAuth";
 import { logAudit } from "../lib/audit";
 import { normalizePersonEmail, normalizePersonName } from "../lib/personIdentity";
 import { localProviderReference, providerBelongsToUser } from "../lib/providerIdentity";
-import { CreateUserBody, EnableUserDiariasBody, UpdateUserBody } from "@workspace/api-zod";
+import {
+  CreateUserBody, EnableUserDiariasBody, LinkExistingProviderToUserBody, UpdateUserBody,
+} from "@workspace/api-zod";
 import { updatePerson, PersonUpdateError } from "../lib/updatePerson";
 import { latestUserSyncReport, listUserSyncReports, getUserSyncReport, USER_SYNC_REPORT_RETENTION_DAYS } from "../lib/userSyncReports";
 import { ListUserSyncReportsQueryParams, GetUserSyncReportParams } from "@workspace/api-zod";
@@ -85,7 +87,9 @@ router.post("/", requireRole("admin"), async (req, res) => {
     // Serialize manual registrations and keep user + provider creation atomic.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(724091513)`);
     const userIdentities = await tx.select({ name: usersTable.name, email: usersTable.email }).from(usersTable);
-    const providerIdentities = await tx.select({ name: providersTable.name, email: providersTable.email }).from(providersTable);
+    const providerIdentities = await tx.select({
+      id: providersTable.id, name: providersTable.name, email: providersTable.email,
+    }).from(providersTable);
     const findMatch = <T extends { name: string; email: string | null }>(people: readonly T[]) => people.find(person => {
       return normalizePersonName(person.name) === normalizedName ||
         (person.email && normalizePersonEmail(person.email) === email);
@@ -101,6 +105,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
         error: "duplicate" as const,
         duplicate: {
           source: existingUser ? "user" as const : "provider" as const,
+          providerId: existingUser ? undefined : (existingProvider as typeof providerIdentities[number]).id,
           matchedBy,
           name: existing.name,
         },
@@ -129,7 +134,12 @@ router.post("/", requireRole("admin"), async (req, res) => {
           ? `Já existe um usuário de acesso chamado "${result.duplicate.name}" com correspondência por ${result.duplicate.matchedBy === "email" ? "e-mail" : "nome"}. Pesquise também pelo e-mail na lista Usuários; o cadastro pode estar inativo.`
           : `Já existe um cadastro de prestador chamado "${result.duplicate.name}" em Pessoas, com correspondência por ${result.duplicate.matchedBy === "email" ? "e-mail" : "nome"}. Prestadores não aparecem na lista Usuários; confira Pessoas antes de criar outro cadastro ou conceder acesso.`
         : "A equipe selecionada não existe. Selecione uma equipe válida.",
-      code: result.error === "duplicate" ? "PERSON_ALREADY_REGISTERED" : "INVALID_TEAM",
+      code: result.error === "duplicate"
+        ? result.duplicate.source === "provider" ? "PROVIDER_ALREADY_REGISTERED" : "PERSON_ALREADY_REGISTERED"
+        : "INVALID_TEAM",
+      ...(result.error === "duplicate" && result.duplicate.source === "provider"
+        ? { providerId: result.duplicate.providerId, providerName: result.duplicate.name, matchedBy: result.duplicate.matchedBy }
+        : {}),
     });
     return;
   }
@@ -144,6 +154,98 @@ router.post("/", requireRole("admin"), async (req, res) => {
   });
 
   res.status(201).json(created);
+});
+
+// Explicitly grant access to an existing provider without creating or
+// rewriting the person's People/financial record.
+router.post("/link-provider", requireRole("admin"), async (req, res): Promise<void> => {
+  const parsed = LinkExistingProviderToUserBody.strict().safeParse(req.body);
+  if (!parsed.success || parsed.data.confirmed !== true) {
+    res.status(400).json({ error: "Confirme o vínculo e confira os dados do prestador antes de conceder acesso." });
+    return;
+  }
+  const { providerId, expectedName, expectedEmail, role } = parsed.data;
+  const normalizedEmail = normalizePersonEmail(expectedEmail);
+  const normalizedName = normalizePersonName(expectedName);
+  if (!normalizedName || providerId > 2147483647) {
+    res.status(400).json({ error: "Os dados do cadastro selecionado são inválidos." });
+    return;
+  }
+
+  const result = await db.transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(724091513)`);
+    const providers = await tx.select().from(providersTable).for("update");
+    const provider = providers.find(candidate => candidate.id === providerId);
+    if (!provider) return { error: "missing-provider" as const };
+    if (!provider.email ||
+        normalizePersonEmail(provider.email) !== normalizedEmail ||
+        normalizePersonName(provider.name) !== normalizedName) {
+      return { error: "changed" as const };
+    }
+    if (provider.localReference) return { error: "linked" as const };
+
+    const users = await tx.select().from(usersTable);
+    const emailProviders = providers.filter(candidate =>
+      candidate.email && normalizePersonEmail(candidate.email) === normalizedEmail);
+    if (emailProviders.length !== 1 || emailProviders[0].id !== provider.id) {
+      return { error: "ambiguous" as const };
+    }
+    if (users.some(user =>
+      normalizePersonEmail(user.email) === normalizedEmail ||
+      normalizePersonName(user.name) === normalizedName)) {
+      return { error: "user-exists" as const };
+    }
+
+    const [created] = await tx.insert(usersTable).values({
+      decargoId: `manual-${randomUUID()}`,
+      name: provider.name,
+      email: normalizedEmail,
+      role,
+      teamId: null,
+      active: true,
+    }).returning();
+    const localReference = localProviderReference(created.id);
+    const [linked] = await tx.update(providersTable).set({
+      localReference,
+      updatedAt: new Date(),
+    }).where(and(eq(providersTable.id, provider.id), isNull(providersTable.localReference)))
+      .returning({ id: providersTable.id });
+    if (!linked) throw new Error("Provider link changed during locked transaction");
+
+    await tx.insert(auditLogsTable).values({
+      entityType: "user",
+      entityId: created.id,
+      action: "acesso criado por vínculo explícito com prestador",
+      userId: req.currentUser!.id,
+      userNameAtAction: req.currentUser!.name,
+      newValues: { providerId: provider.id, role, confirmed: true, localReference },
+    });
+    await tx.insert(auditLogsTable).values({
+      entityType: "provider",
+      entityId: provider.id,
+      action: "acesso local vinculado",
+      userId: req.currentUser!.id,
+      userNameAtAction: req.currentUser!.name,
+      oldValues: { localReference: null },
+      newValues: { userId: created.id, role: created.role, localReference },
+    });
+    return { created };
+  });
+
+  if ("error" in result) {
+    const errors = {
+      "missing-provider": ["O cadastro de prestador não existe mais. Atualize Pessoas e tente novamente.", "PROVIDER_NOT_FOUND"],
+      changed: ["Os dados do prestador mudaram desde a conferência. Atualize e confirme novamente.", "PROVIDER_IDENTITY_CHANGED"],
+      linked: ["Este prestador já possui uma referência de vínculo. Nenhuma alteração foi feita.", "PROVIDER_ALREADY_LINKED"],
+      ambiguous: ["Há mais de um prestador com este e-mail. Revise a identidade em Pessoas antes de conceder acesso.", "PROVIDER_IDENTITY_AMBIGUOUS"],
+      "user-exists": ["Já existe uma conta de acesso para esta pessoa. Localize-a em Usuários para editar as permissões.", "USER_ALREADY_EXISTS"],
+    };
+    const [error, code] = errors[result.error as keyof typeof errors];
+    res.status(result.error === "missing-provider" ? 404 : 409).json({ error, code });
+    return;
+  }
+
+  res.status(201).json(result.created);
 });
 
 // GET /api/users (admin only)

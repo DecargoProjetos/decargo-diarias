@@ -263,8 +263,20 @@ export interface PeopleExportCapabilities {
   supportedTargets: PeopleExportCapabilitiesSupportedTargetsItem[];
 }
 
+export type ErrorResponseMatchedBy = typeof ErrorResponseMatchedBy[keyof typeof ErrorResponseMatchedBy];
+
+
+export const ErrorResponseMatchedBy = {
+  email: 'email',
+  name: 'name',
+} as const;
+
 export interface ErrorResponse {
   error: string;
+  code?: string;
+  providerId?: number;
+  providerName?: string;
+  matchedBy?: ErrorResponseMatchedBy;
 }
 
 export interface MessageResponse {
@@ -478,6 +490,33 @@ export interface UserCreate {
      * @nullable
      */
   dailyRate?: number | null;
+}
+
+export type UserProviderLinkInputRole = typeof UserProviderLinkInputRole[keyof typeof UserProviderLinkInputRole];
+
+
+export const UserProviderLinkInputRole = {
+  admin: 'admin',
+  gestor: 'gestor',
+  prestador: 'prestador',
+  funcionario: 'funcionario',
+} as const;
+
+export interface UserProviderLinkInput {
+  /** @minimum 1 */
+  providerId: number;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  expectedName: string;
+  /**
+     * @maxLength 254
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
+     */
+  expectedEmail: string;
+  role: UserProviderLinkInputRole;
+  confirmed: true;
 }
 
 export interface Team {

@@ -119,6 +119,41 @@ export const CreateUserResponse = zod.object({
 
 
 /**
+ * @summary Create a user access account linked to an existing provider (admin only)
+ */
+
+export const linkExistingProviderToUserBodyExpectedNameMax = 200;
+
+export const linkExistingProviderToUserBodyExpectedEmailMax = 254;
+
+
+export const linkExistingProviderToUserBodyExpectedEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+
+
+export const LinkExistingProviderToUserBody = zod.object({
+  "providerId": zod.number().min(1),
+  "expectedName": zod.string().min(1).max(linkExistingProviderToUserBodyExpectedNameMax),
+  "expectedEmail": zod.string().max(linkExistingProviderToUserBodyExpectedEmailMax).regex(linkExistingProviderToUserBodyExpectedEmailRegExp),
+  "role": zod.enum(['admin', 'gestor', 'prestador', 'funcionario']),
+  "confirmed": zod.literal(true)
+})
+
+export const LinkExistingProviderToUserResponse = zod.object({
+  "id": zod.number(),
+  "decargoId": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "role": zod.enum(['admin', 'gestor', 'prestador', 'funcionario']),
+  "teamId": zod.number().nullish(),
+  "teamName": zod.string().nullish(),
+  "avatarUrl": zod.string().nullish(),
+  "active": zod.boolean(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date().optional()
+})
+
+
+/**
  * Importação aditiva e auditoria agregada são confirmadas na mesma transação. Contas existentes não são alteradas; evidências pessoais de conflitos não são gravadas na auditoria.
  * @summary Sync users (funcionários) from DECARGO People (admin only)
  */
