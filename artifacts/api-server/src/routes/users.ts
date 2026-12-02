@@ -84,14 +84,28 @@ router.post("/", requireRole("admin"), async (req, res) => {
   const result = await db.transaction(async tx => {
     // Serialize manual registrations and keep user + provider creation atomic.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(724091513)`);
-    const identities = [
-      ...await tx.select({ name: usersTable.name, email: usersTable.email }).from(usersTable),
-      ...await tx.select({ name: providersTable.name, email: providersTable.email }).from(providersTable),
-    ];
-    if (identities.some(person =>
-      normalizePersonName(person.name) === normalizedName ||
-      (person.email && normalizePersonEmail(person.email) === email)
-    )) return { error: "duplicate" as const };
+    const userIdentities = await tx.select({ name: usersTable.name, email: usersTable.email }).from(usersTable);
+    const providerIdentities = await tx.select({ name: providersTable.name, email: providersTable.email }).from(providersTable);
+    const findMatch = <T extends { name: string; email: string | null }>(people: readonly T[]) => people.find(person => {
+      return normalizePersonName(person.name) === normalizedName ||
+        (person.email && normalizePersonEmail(person.email) === email);
+    });
+    // Prefer an access account match when this identity exists in both tables:
+    // every manually-created user also has a linked provider record.
+    const existingUser = findMatch(userIdentities);
+    const existingProvider = existingUser ? undefined : findMatch(providerIdentities);
+    if (existingUser || existingProvider) {
+      const existing = existingUser ?? existingProvider!;
+      const matchedBy = existing.email && normalizePersonEmail(existing.email) === email ? "email" : "name";
+      return {
+        error: "duplicate" as const,
+        duplicate: {
+          source: existingUser ? "user" as const : "provider" as const,
+          matchedBy,
+          name: existing.name,
+        },
+      };
+    }
     if (teamId != null) {
       const [team] = await tx.select({ id: teamsTable.id }).from(teamsTable)
         .where(eq(teamsTable.id, teamId)).limit(1);
@@ -111,7 +125,9 @@ router.post("/", requireRole("admin"), async (req, res) => {
   if ("error" in result) {
     res.status(result.error === "duplicate" ? 409 : 400).json({
       error: result.error === "duplicate"
-        ? "Esta pessoa já possui registro no sistema. Localize o cadastro existente para editar os dados."
+        ? result.duplicate.source === "user"
+          ? `Já existe um usuário de acesso chamado "${result.duplicate.name}" com correspondência por ${result.duplicate.matchedBy === "email" ? "e-mail" : "nome"}. Pesquise também pelo e-mail na lista Usuários; o cadastro pode estar inativo.`
+          : `Já existe um cadastro de prestador chamado "${result.duplicate.name}" em Pessoas, com correspondência por ${result.duplicate.matchedBy === "email" ? "e-mail" : "nome"}. Prestadores não aparecem na lista Usuários; confira Pessoas antes de criar outro cadastro ou conceder acesso.`
         : "A equipe selecionada não existe. Selecione uma equipe válida.",
       code: result.error === "duplicate" ? "PERSON_ALREADY_REGISTERED" : "INVALID_TEAM",
     });

@@ -7,17 +7,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { formatDate } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { matchesUserSearch } from '@/lib/userSearch';
 import { RefreshCw, Edit2, Trash2, Save, X, UserPlus } from 'lucide-react';
 
 const EMPTY_NEW_USER = { name: '', email: '', role: 'prestador' };
-
-// Normaliza para comparar nomes ignorando acentos/caixa, já que a pesquisa
-// deve casar "Edu" com "Eduarda", "Eduardo" etc. em qualquer posição do nome.
-const normalize = (value: string): string =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 
 export default function UsersList() {
   const { data: currentUser } = useGetMe();
@@ -42,12 +35,11 @@ export default function UsersList() {
   }
 
   const filteredUsers = useMemo(() => {
-    const normalizedSearch = normalize(searchName.trim());
     return (users ?? []).filter(user => {
       if (filterRole !== 'todos' && user.role !== filterRole) return false;
       if (filterStatus === 'ativo' && !user.active) return false;
       if (filterStatus === 'inativo' && user.active) return false;
-      if (normalizedSearch && !normalize(user.name).includes(normalizedSearch)) return false;
+      if (!matchesUserSearch(user, searchName)) return false;
       return true;
     });
   }, [users, searchName, filterRole, filterStatus]);
@@ -205,7 +197,7 @@ export default function UsersList() {
         <CardContent className="p-4">
           <div className="flex flex-col sm:flex-row flex-wrap gap-3">
             <Input
-              placeholder="Pesquisar por nome..."
+              placeholder="Pesquisar por nome ou e-mail..."
               value={searchName}
               onChange={e => setSearchName(e.target.value)}
               className="h-9 sm:max-w-xs"

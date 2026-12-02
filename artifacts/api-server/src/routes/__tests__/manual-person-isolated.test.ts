@@ -136,10 +136,39 @@ describe("POST /users manual registration (isolated)", () => {
     const before = structuredClone(state.providers);
     const response = await create(person);
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ code: "PERSON_ALREADY_REGISTERED" });
+    expect(await response.json()).toMatchObject({
+      code: "PERSON_ALREADY_REGISTERED",
+      error: expect.stringContaining("cadastro de prestador"),
+    });
     expect(state.providers).toEqual(before);
     expect(state.insert).not.toHaveBeenCalled();
     expect(state.audit).not.toHaveBeenCalled();
+  });
+
+  it("identifies an existing access account matched by email", async () => {
+    state.users = [{ name: "Lucas Oliveira", email: "lucasoliveiraleon@gmail.com", active: true }];
+    const response = await create({
+      name: "lucas.leon", email: "lucasoliveiraleon@gmail.com", role: "gestor",
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "PERSON_ALREADY_REGISTERED",
+      error: expect.stringContaining('usuário de acesso chamado "Lucas Oliveira"'),
+    });
+    expect(state.insert).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes a provider-only duplicate matched by email", async () => {
+    state.providers = [{ name: "Lucas Oliveira Leon", email: "lucasoliveiraleon@gmail.com", active: true }];
+    const response = await create({
+      name: "Lucas Leon", email: "lucasoliveiraleon@gmail.com", role: "gestor",
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "PERSON_ALREADY_REGISTERED",
+      error: expect.stringContaining('cadastro de prestador chamado "Lucas Oliveira Leon"'),
+    });
+    expect(state.insert).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown team before any insertion", async () => {
