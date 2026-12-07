@@ -100,6 +100,28 @@ export function ProviderReconciliationDialog({ providers, onClose, onResolved }:
           </DialogDescription>
         </DialogHeader>
 
+        {candidates.length > 0 && (
+          <aside
+            role="note"
+            aria-label="Por que os prestadores estão pendentes"
+            data-testid="reconciliation-explanation"
+            className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
+          >
+            <p className="font-medium">Por que ainda não foram importados?</p>
+            <p className="mt-1">
+              Esta fila reúne identidades retornadas pelo People que ainda aguardam conciliação. Ela pode incluir
+              cadastros antigos, não apenas os novos; portanto, aparecer aqui não significa falha de comunicação.
+              Se houver prestador local sem vínculo People, a sincronização mantém os prestadores remotos não
+              conciliados em revisão para evitar duplicidades. “Atualizar” apenas recarrega a fila.
+            </p>
+            <p className="mt-2">
+              Selecione um item e confira um documento independente. Use “Vincular ao prestador local” para a mesma
+              pessoa ou “Importar como pessoa distinta” somente se for outra pessoa. Nome, ID People e CNPJ exibido
+              aqui, isoladamente, não comprovam identidade. Itens com conflito precisam ser corrigidos no People.
+            </p>
+          </aside>
+        )}
+
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground" data-testid="text-reconciliation-count">
             {list.isSuccess ? `${candidates.length} identidade(s) pendente(s)` : 'Identidades pendentes'}

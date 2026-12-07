@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { AuditLog, AuditPage, User, Provider } from '@workspace/api-client-react';
+import type { AuditLog, AuditPage, User, Provider, ProviderReconciliationCandidate } from '@workspace/api-client-react';
 import { afterEach, expect, vi } from 'vitest';
 
 export const confirmationAction = 'identidade People reconciliada';
@@ -62,10 +62,15 @@ export function renderUI(element: ReactElement) {
 type ApiOptions = {
   user?: User;
   audit?: (params: URLSearchParams) => AuditPage | Response | Promise<AuditPage | Response>;
+  reconciliation?: ProviderReconciliationCandidate[];
 };
 
 /** Real generated hooks + real query cache; only HTTP is replaced, with no passthrough. */
-export function mockPeopleApi({ user = admin, audit = () => auditPage([]) }: ApiOptions = {}) {
+export function mockPeopleApi({
+  user = admin,
+  audit = () => auditPage([]),
+  reconciliation = [],
+}: ApiOptions = {}) {
   const auditRequests: URLSearchParams[] = [];
   const requests: { path: string; method: string }[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -81,6 +86,7 @@ export function mockPeopleApi({ user = admin, audit = () => auditPage([]) }: Api
       case '/api/auth/me': data = user; break;
       case '/api/users': data = users; break;
       case '/api/providers': data = providers; break;
+      case '/api/providers/reconciliation': data = reconciliation; break;
       case '/api/teams': data = []; break;
       case '/api/users/sync-reports':
         data = {
