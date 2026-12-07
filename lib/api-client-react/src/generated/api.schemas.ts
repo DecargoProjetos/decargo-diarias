@@ -646,6 +646,21 @@ export interface SyncResult {
   pending?: number;
 }
 
+export type UserSyncSkippedReason = typeof UserSyncSkippedReason[keyof typeof UserSyncSkippedReason];
+
+
+export const UserSyncSkippedReason = {
+  already_exists: 'already_exists',
+  missing_email: 'missing_email',
+} as const;
+
+export interface UserSyncSkipped {
+  /** People employee ID, not a local Diárias user ID. */
+  employeeId: string;
+  name: string;
+  reason: UserSyncSkippedReason;
+}
+
 export interface UserSyncEmployee {
   /** People employee ID (id_funcionario), not a login account or local user ID. */
   employeeId: string;
@@ -694,6 +709,8 @@ export interface UserSyncResult {
   synced: number;
   created: number;
   skipped: number;
+  /** People employees skipped without an identity conflict. Contains only their name, People employee ID and skip reason; retained with the report for up to 30 days. */
+  skippedDetails?: UserSyncSkipped[];
   conflicts: number;
   /** Admin-only, read-only report for this sync; one entry per ignored source record. */
   conflictDetails: UserSyncConflict[];
@@ -732,7 +749,7 @@ export const UserSyncReportLookupRetentionDays = {
 } as const;
 
 /**
- * Snapshot administrativo, sem dados de pessoas importadas sem conflito, tokens ou payload bruto do People.
+ * Admin-only snapshot with conflict evidence and minimal details for employees skipped without conflict. Skipped details include name, People employee ID and reason, and are retained for up to 30 days. Does not store credentials or raw People payloads.
  */
 export interface UserSyncReport {
   /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ */

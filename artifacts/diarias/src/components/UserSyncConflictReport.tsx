@@ -10,6 +10,23 @@ const REASONS: Record<UserSyncConflict['reasons'][number], string> = {
   invalid_employee_id: 'ID de funcionário inválido na origem.',
 };
 
+const RESOLUTION: Record<UserSyncConflict['reasons'][number], string> = {
+  employee_id_account_collision: 'Confira a conta local indicada e os dados no People. Não altere nem vincule contas apenas porque os IDs parecem iguais.',
+  ambiguous_local_email: 'Revise as contas locais com este e-mail, inclusive as inativas. Confirme qual cadastro representa a pessoa antes de corrigir.',
+  duplicate_source: 'Corrija no DECARGO People os registros que repetem o mesmo ID de funcionário ou e-mail e sincronize novamente.',
+  invalid_employee_id: 'Corrija o ID do funcionário no DECARGO People e sincronize novamente.',
+};
+
+const SKIPPED_REASONS = {
+  already_exists: 'Já existe um cadastro correspondente no Diárias.',
+  missing_email: 'O funcionário está sem e-mail no DECARGO People.',
+} as const;
+
+const SKIPPED_ACTIONS = {
+  already_exists: 'Confira o cadastro existente no Diárias; a sincronização não altera usuários já cadastrados.',
+  missing_email: 'Cadastre um e-mail para o funcionário no DECARGO People e sincronize novamente.',
+} as const;
+
 function Employee({ employee }: { employee: UserSyncEmployee }) {
   return <div className="text-sm break-words">
     <strong>{employee.name}</strong> — {employee.active ? 'Ativo' : 'Inativo (demitido)'}
@@ -35,6 +52,10 @@ export function UserSyncConflictReport({ result, savedReport, failed, loading, h
   onReload: () => void;
   onLocate: (localUserId: number) => void;
 }) {
+  const skippedDetails = result?.skippedDetails ?? [];
+  const alreadyExists = skippedDetails.filter(item => item.reason === 'already_exists').length;
+  const missingEmail = skippedDetails.filter(item => item.reason === 'missing_email').length;
+
   return <Card className="border-amber-200">
     <CardContent className="p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -89,22 +110,51 @@ export function UserSyncConflictReport({ result, savedReport, failed, loading, h
           {' '}Disponível até {formatDateTime(savedReport.expiresAt)}.
           {historyFailed && ' Exibindo a última versão consultada; não foi possível atualizá-la.'}
         </p> : <p className="text-sm">Resultado da tentativa atual. Consultando os dados do relatório salvo.</p>}
-        <p className="text-sm">{result.created} criado(s), {result.skipped} já existente(s) ou sem e-mail e {result.conflicts} ignorado(s) por conflito, de {result.synced} registro(s) na origem.</p>
+        <p className="text-sm">{result.created} criado(s), {result.skipped} ignorado(s) sem conflito e {result.conflicts} conflito(s), de {result.synced} registro(s) na origem.</p>
         <p className="text-sm text-muted-foreground">
           Evidências no momento da execução; os cadastros podem ter mudado desde então.
           IDs de funcionário People, IDs locais do Diárias e referências externas de contas são domínios diferentes.
           A referência externa pode ser legada ou manual; números iguais não comprovam identidade.
           Nenhum conflito altera cadastros, login, permissões ou confirma vínculos.
         </p>
+        {result.skipped > 0 && (skippedDetails.length > 0 ? <>
+          <section className="rounded border p-3 space-y-2" aria-label="Registros ignorados">
+            <h3 className="text-sm font-semibold">Registros ignorados sem conflito</h3>
+            <p className="text-sm text-muted-foreground">
+              {alreadyExists} já existente(s) no Diárias; {missingEmail} sem e-mail no People.
+            </p>
+            <ul className="space-y-2">
+              {skippedDetails.map((item, index) => (
+                <li key={`${item.employeeId}-${item.reason}-${index}`} className="rounded bg-muted p-3 text-sm break-words">
+                  <strong>{item.name}</strong>
+                  <div>ID funcionário People: <span className="font-mono">{item.employeeId}</span></div>
+                  <div>Motivo: {SKIPPED_REASONS[item.reason]}</div>
+                  <div className="text-muted-foreground">Como agir: {SKIPPED_ACTIONS[item.reason]}</div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </> : <p className="rounded border p-3 text-sm">
+          Este relatório foi criado antes de os motivos dos registros ignorados serem detalhados.
+          Os conflitos continuam disponíveis abaixo.
+        </p>)}
         {result.conflictDetails.length === 0
           ? <p className="text-sm">Nenhum conflito de funcionário nesta sincronização.</p>
           : result.conflictDetails.map((conflict, index) => <details key={`${savedReport?.id ?? 'current'}-${index}`} className="rounded border p-3">
             <summary className="cursor-pointer text-sm font-medium">
               {conflict.employee.name} — ID funcionário People {conflict.employee.employeeId}
+              <span className="block mt-1 font-normal text-muted-foreground">
+                Motivo: {conflict.reasons.map(reason => REASONS[reason]).join(' ')}
+              </span>
             </summary>
             <div className="space-y-3 mt-3">
               <Employee employee={conflict.employee} />
-              <ul className="text-sm list-disc pl-5">{conflict.reasons.map(reason => <li key={reason}>{REASONS[reason]}</li>)}</ul>
+              <ul className="text-sm list-disc pl-5 space-y-2">{conflict.reasons.map(reason => (
+                <li key={reason}>
+                  <div>{REASONS[reason]}</div>
+                  <div className="text-muted-foreground">Como corrigir: {RESOLUTION[reason]}</div>
+                </li>
+              ))}</ul>
               <h3 className="text-sm font-semibold">Contas locais envolvidas</h3>
               {conflict.localAccounts.length === 0 && <p className="text-sm">Nenhuma conta local correspondente. Confira os registros na origem People.</p>}
               {conflict.localAccounts.map(account => <div key={account.localUserId} className="rounded bg-muted p-3 text-sm space-y-1 break-words">

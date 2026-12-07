@@ -164,6 +164,11 @@ export const SyncUsersResponse = zod.object({
   "synced": zod.number(),
   "created": zod.number(),
   "skipped": zod.number(),
+  "skippedDetails": zod.array(zod.object({
+  "employeeId": zod.string().describe('People employee ID, not a local Diárias user ID.'),
+  "name": zod.string(),
+  "reason": zod.enum(['already_exists', 'missing_email'])
+})).optional().describe('People employees skipped without an identity conflict. Contains only their name, People employee ID and skip reason; retained with the report for up to 30 days.'),
   "conflicts": zod.number(),
   "conflictDetails": zod.array(zod.object({
   "employee": zod.object({
@@ -246,6 +251,11 @@ export const GetUserSyncReportResponse = zod.object({
   "synced": zod.number(),
   "created": zod.number(),
   "skipped": zod.number(),
+  "skippedDetails": zod.array(zod.object({
+  "employeeId": zod.string().describe('People employee ID, not a local Diárias user ID.'),
+  "name": zod.string(),
+  "reason": zod.enum(['already_exists', 'missing_email'])
+})).optional().describe('People employees skipped without an identity conflict. Contains only their name, People employee ID and skip reason; retained with the report for up to 30 days.'),
   "conflicts": zod.number(),
   "conflictDetails": zod.array(zod.object({
   "employee": zod.object({
@@ -270,7 +280,7 @@ export const GetUserSyncReportResponse = zod.object({
 })).describe('All source records sharing this employee ID or normalized email, including the ignored record.')
 })).describe('Admin-only, read-only report for this sync; one entry per ignored source record.')
 }).describe('Sync is additive-only: it creates users that don\'t exist locally yet (matched by decargoId or email) and never touches existing rows, so a manual deactivation (or any other admin edit) in the app is never overwritten by a later sync.')
-}).describe('Snapshot administrativo, sem dados de pessoas importadas sem conflito, tokens ou payload bruto do People.')
+}).describe('Admin-only snapshot with conflict evidence and minimal details for employees skipped without conflict. Skipped details include name, People employee ID and reason, and are retained for up to 30 days. Does not store credentials or raw People payloads.')
 
 
 /**
@@ -291,6 +301,11 @@ export const GetLatestUserSyncReportResponse = zod.object({
   "synced": zod.number(),
   "created": zod.number(),
   "skipped": zod.number(),
+  "skippedDetails": zod.array(zod.object({
+  "employeeId": zod.string().describe('People employee ID, not a local Diárias user ID.'),
+  "name": zod.string(),
+  "reason": zod.enum(['already_exists', 'missing_email'])
+})).optional().describe('People employees skipped without an identity conflict. Contains only their name, People employee ID and skip reason; retained with the report for up to 30 days.'),
   "conflicts": zod.number(),
   "conflictDetails": zod.array(zod.object({
   "employee": zod.object({
@@ -315,7 +330,7 @@ export const GetLatestUserSyncReportResponse = zod.object({
 })).describe('All source records sharing this employee ID or normalized email, including the ignored record.')
 })).describe('Admin-only, read-only report for this sync; one entry per ignored source record.')
 }).describe('Sync is additive-only: it creates users that don\'t exist locally yet (matched by decargoId or email) and never touches existing rows, so a manual deactivation (or any other admin edit) in the app is never overwritten by a later sync.')
-}).describe('Snapshot administrativo, sem dados de pessoas importadas sem conflito, tokens ou payload bruto do People.'),zod.null()])
+}).describe('Admin-only snapshot with conflict evidence and minimal details for employees skipped without conflict. Skipped details include name, People employee ID and reason, and are retained for up to 30 days. Does not store credentials or raw People payloads.'),zod.null()])
 })
 
 

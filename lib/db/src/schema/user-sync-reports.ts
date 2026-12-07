@@ -2,7 +2,8 @@ import { pgTable, uuid, serial, timestamp, jsonb, index } from "drizzle-orm/pg-c
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
-// Only counters and conflict evidence, never raw People responses or credentials.
+// Admin-only counts, conflict evidence, and minimal skipped-person details.
+// Never store raw People responses or credentials; rows expire after 30 days.
 export const userSyncReportsTable = pgTable("user_sync_reports", {
   id: uuid("id").primaryKey(),
   runOrder: serial("run_order").notNull(),

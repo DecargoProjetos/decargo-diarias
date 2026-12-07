@@ -8,7 +8,7 @@
 import type { UserSyncResult } from './userSyncResult';
 
 /**
- * Snapshot administrativo, sem dados de pessoas importadas sem conflito, tokens ou payload bruto do People.
+ * Admin-only snapshot with conflict evidence and minimal details for employees skipped without conflict. Skipped details include name, People employee ID and reason, and are retained for up to 30 days. Does not store credentials or raw People payloads.
  */
 export interface UserSyncReport {
   /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ */

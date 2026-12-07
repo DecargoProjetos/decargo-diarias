@@ -203,6 +203,9 @@ describe("POST /users/sync administrative report", () => {
     const data = SyncUsersResponse.parse(await response.json());
     expect(data).toMatchObject({ synced: 5, created: 1, skipped: 1, conflicts: 3 });
     expect(data.conflictDetails).toHaveLength(3);
+    expect(data.skippedDetails).toEqual([
+      { employeeId: "30", name: "Pessoa 30", reason: "missing_email" },
+    ]);
     expect(data.conflictDetails[0].localAccounts[0]).toMatchObject({ localUserId: 2, active: false });
     expect(state.users[0]).toEqual(original);
     expect(state.commit).toHaveBeenCalledOnce();
@@ -218,13 +221,22 @@ describe("POST /users/sync administrative report", () => {
     });
     // A repeated attempt does not reactivate or update the imported employee.
     const repeated = await fetch(`${base}/users/sync`, { method: "POST", headers: { "x-test-role": "admin" } });
-    expect(await repeated.json()).toMatchObject({ created: 0, skipped: 2, conflicts: 3 });
+    expect(await repeated.json()).toMatchObject({
+      created: 0, skipped: 2, conflicts: 3,
+      skippedDetails: [
+        { employeeId: "20", name: "Pessoa 20", reason: "already_exists" },
+        { employeeId: "30", name: "Pessoa 30", reason: "missing_email" },
+      ],
+    });
     expect(state.insert).toHaveBeenCalledTimes(1);
   });
 
   it("returns an empty report when no employee conflicts", async () => {
     const response = await fetch(`${base}/users/sync`, { method: "POST", headers: { "x-test-role": "admin" } });
-    expect(await response.json()).toEqual({ synced: 0, created: 0, skipped: 0, conflicts: 0, conflictDetails: [] });
+    expect(await response.json()).toEqual({
+      synced: 0, created: 0, skipped: 0, conflicts: 0,
+      skippedDetails: [], conflictDetails: [],
+    });
     expect(state.history).toHaveLength(1);
   });
 
@@ -305,7 +317,7 @@ describe("persisted user sync reports", () => {
   it("serves the saved snapshot after a new request without contacting People", async () => {
     state.users = [{ id: 2, decargoId: "10", email: "old@example.invalid", name: "Nome original", active: false, role: "gestor" }];
     state.remote = [source(10, "new@example.invalid"), source(20, "safe@example.invalid")];
-    const result = await (await run()).json();
+    const result = SyncUsersResponse.parse(await (await run()).json());
     state.users[0].name = "Nome atual";
     const response = await read();
     const body = GetLatestUserSyncReportResponse.parse(await response.json());
@@ -318,6 +330,25 @@ describe("persisted user sync reports", () => {
     expect(JSON.stringify(body.report)).not.toContain("safe@example.invalid");
     expect(+new Date(body.report!.expiresAt) - +new Date(body.report!.completedAt)).toBe(30 * 86400_000);
     expect(state.fetchRemote).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains only name, People ID and skip reason for skipped employees", async () => {
+    state.users = [{
+      id: 9, decargoId: "legacy-reference", email: "existing@example.invalid",
+      name: "Cadastro local", active: true, role: "gestor",
+    }];
+    state.remote = [source(50, "existing@example.invalid"), source(51, null)];
+
+    const result = SyncUsersResponse.parse(await (await run()).json());
+    expect(result.skippedDetails).toEqual([
+      { employeeId: "50", name: "Pessoa 50", reason: "already_exists" },
+      { employeeId: "51", name: "Pessoa 51", reason: "missing_email" },
+    ]);
+
+    const body = GetLatestUserSyncReportResponse.parse(await (await read()).json());
+    expect(body.report?.result.skippedDetails).toEqual(result.skippedDetails);
+    expect(JSON.stringify(body.report)).not.toContain("existing@example.invalid");
+    expect(body.retentionDays).toBe(30);
   });
 
   it("returns null with no history, including when the newest report has expired", async () => {

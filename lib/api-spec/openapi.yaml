@@ -2294,6 +2294,14 @@ components:
           type: integer
         skipped:
           type: integer
+        skippedDetails:
+          type: array
+          description: >-
+            People employees skipped without an identity conflict. Contains only
+            their name, People employee ID and skip reason; retained with the
+            report for up to 30 days.
+          items:
+            $ref: "#/components/schemas/UserSyncSkipped"
         conflicts:
           type: integer
         conflictDetails:
@@ -2302,6 +2310,19 @@ components:
           items:
             $ref: "#/components/schemas/UserSyncConflict"
       required: [synced, created, skipped, conflicts, conflictDetails]
+
+    UserSyncSkipped:
+      type: object
+      required: [employeeId, name, reason]
+      properties:
+        employeeId:
+          type: string
+          description: People employee ID, not a local Diárias user ID.
+        name:
+          type: string
+        reason:
+          type: string
+          enum: [already_exists, missing_email]
 
     UserSyncReportSummary:
       type: object
@@ -2356,7 +2377,11 @@ components:
 
     UserSyncReport:
       type: object
-      description: Snapshot administrativo, sem dados de pessoas importadas sem conflito, tokens ou payload bruto do People.
+      description: >-
+        Admin-only snapshot with conflict evidence and minimal details for
+        employees skipped without conflict. Skipped details include name,
+        People employee ID and reason, and are retained for up to 30 days.
+        Does not store credentials or raw People payloads.
       required: [id, completedAt, expiresAt, result]
       properties:
         id:

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, usersTable, auditLogsTable, userSyncReportsTable } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { SyncUsersResponse, type UserSyncConflict } from "@workspace/api-zod";
+import { SyncUsersResponse, type UserSyncConflict, type UserSyncSkipped } from "@workspace/api-zod";
 import { requireRole } from "../middlewares/requireAuth";
 import { fetchFuncionarios } from "../lib/peopleClient";
 import { getPeopleSyncAccess, peopleUserSyncEnabled, PeopleUserSyncError } from "../lib/peopleUserSync";
@@ -24,6 +24,7 @@ router.post("/sync", requireRole("admin"), async (req, res): Promise<void> => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(724091513)`);
       const users = await tx.select().from(usersTable);
       let created = 0, skipped = 0;
+      const skippedDetails: UserSyncSkipped[] = [];
       const conflictDetails: UserSyncConflict[] = [];
       for (const employee of remote) {
         const { email, existing, conflict } = inspectUserSyncEmployee(employee, remote, users);
@@ -33,6 +34,11 @@ router.post("/sync", requireRole("admin"), async (req, res): Promise<void> => {
         }
         if (existing || !email) {
           skipped++;
+          skippedDetails.push({
+            employeeId: String(employee.id_funcionario),
+            name: employee.nome,
+            reason: existing ? "already_exists" : "missing_email",
+          });
           continue;
         }
         const [user] = await tx.insert(usersTable).values({
@@ -43,9 +49,10 @@ router.post("/sync", requireRole("admin"), async (req, res): Promise<void> => {
         created++;
       }
       const counts = { synced: remote.length, created, skipped, conflicts: conflictDetails.length };
-      const result = SyncUsersResponse.parse({ ...counts, conflictDetails });
+      const result = SyncUsersResponse.parse({ ...counts, skippedDetails, conflictDetails });
       await tx.insert(userSyncReportsTable).values(makeUserSyncReport(result));
-      // No names, emails, source identifiers or conflict evidence in history.
+      // Keep the audit event aggregate-only. Detailed admin evidence belongs
+      // to the separate 30-day report snapshot, never this audit history.
       // In particular, never use the global logAudit connection here.
       await tx.insert(auditLogsTable).values({
         entityType: "user", entityId: 0, action: "sync",

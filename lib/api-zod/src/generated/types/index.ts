@@ -112,5 +112,7 @@ export * from './userSyncResult';
 export * from './userSyncRetentionHealth';
 export * from './userSyncRetentionHealthStatus';
 export * from './userSyncRetentionHealthThreshold';
+export * from './userSyncSkipped';
+export * from './userSyncSkippedReason';
 export * from './userUpdate';
 export * from './userUpdateRole';

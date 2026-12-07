@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { filterProviderReconciliationCandidates } from '@/lib/providerReconciliationSearch';
 
 type Props = {
   providers: Provider[];
@@ -35,6 +36,7 @@ export function ProviderReconciliationDialog({ providers, onClose, onResolved }:
   const list = useListProviderReconciliation();
   const resolve = useResolveProviderReconciliation();
   const [externalId, setExternalId] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
   const [localId, setLocalId] = useState('');
   const [cnpj, setCnpj] = useState('');
   const [evidence, setEvidence] = useState('');
@@ -46,6 +48,10 @@ export function ProviderReconciliationDialog({ providers, onClose, onResolved }:
     [providers],
   );
   const candidates: ProviderReconciliationCandidate[] = list.data ?? [];
+  const visibleCandidates = useMemo(
+    () => filterProviderReconciliationCandidates(candidates, searchTerm),
+    [candidates, searchTerm],
+  );
   const candidate = candidates.find(c => c.externalId === externalId) ?? null;
   const local = eligible.find(p => String(p.id) === localId) ?? null;
   const pending = resolve.isPending;
@@ -122,20 +128,40 @@ export function ProviderReconciliationDialog({ providers, onClose, onResolved }:
         )}
 
         {candidates.length > 0 && (
-          <ul className="space-y-2" aria-label="Identidades pendentes">
-            {candidates.map(c => (
-              <li key={c.externalId}>
-                <button type="button" disabled={pending} onClick={() => select(c.externalId)}
-                  aria-pressed={c.externalId === externalId}
-                  data-testid={`button-candidate-${c.externalId}`}
-                  className={`w-full rounded-md border p-3 text-left text-sm ${c.externalId === externalId ? 'border-primary bg-muted' : ''}`}>
-                  <span className="font-medium">{c.name}</span>
-                  <span className="block text-muted-foreground">ID People {c.externalId} · CNPJ {c.cnpj ?? 'não informado'}</span>
-                  {c.conflict && <span className="block text-destructive">Conflito: {c.conflict}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-2">
+            <Input
+              aria-label="Buscar por nome, ID People ou CNPJ"
+              placeholder="Buscar por nome, ID People ou CNPJ"
+              value={searchTerm}
+              onChange={event => setSearchTerm(event.target.value)}
+              data-testid="input-search-reconciliation"
+            />
+            <p className="text-xs text-muted-foreground" data-testid="text-reconciliation-search-count">
+              {searchTerm.trim()
+                ? `${visibleCandidates.length} resultado(s) de ${candidates.length} identidade(s)`
+                : `Exibindo ${candidates.length} identidade(s) pendente(s)`}
+            </p>
+            {visibleCandidates.length > 0 ? (
+              <ul className="space-y-2" aria-label="Identidades pendentes">
+                {visibleCandidates.map(c => (
+                  <li key={c.externalId}>
+                    <button type="button" disabled={pending} onClick={() => select(c.externalId)}
+                      aria-pressed={c.externalId === externalId}
+                      data-testid={`button-candidate-${c.externalId}`}
+                      className={`w-full rounded-md border p-3 text-left text-sm ${c.externalId === externalId ? 'border-primary bg-muted' : ''}`}>
+                      <span className="font-medium">{c.name}</span>
+                      <span className="block text-muted-foreground">ID People {c.externalId} · CNPJ {c.cnpj ?? 'não informado'}</span>
+                      {c.conflict && <span className="block text-destructive">Conflito: {c.conflict}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-md border p-4 text-sm text-muted-foreground" data-testid="empty-reconciliation-search">
+                Nenhuma identidade corresponde à busca.
+              </p>
+            )}
+          </div>
         )}
 
         {candidate && (
