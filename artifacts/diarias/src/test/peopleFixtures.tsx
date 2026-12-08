@@ -1,7 +1,9 @@
 import type { ReactElement } from 'react';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { AuditLog, AuditPage, User, Provider, ProviderReconciliationCandidate } from '@workspace/api-client-react';
+import type {
+  AuditLog, AuditPage, SyncResult, User, UserSyncResult, Provider, ProviderReconciliationCandidate,
+} from '@workspace/api-client-react';
 import { afterEach, expect, vi } from 'vitest';
 
 export const confirmationAction = 'identidade People reconciliada';
@@ -63,6 +65,8 @@ type ApiOptions = {
   user?: User;
   audit?: (params: URLSearchParams) => AuditPage | Response | Promise<AuditPage | Response>;
   reconciliation?: ProviderReconciliationCandidate[];
+  syncUsers?: UserSyncResult;
+  syncProviders?: SyncResult;
 };
 
 /** Real generated hooks + real query cache; only HTTP is replaced, with no passthrough. */
@@ -70,6 +74,8 @@ export function mockPeopleApi({
   user = admin,
   audit = () => auditPage([]),
   reconciliation = [],
+  syncUsers,
+  syncProviders,
 }: ApiOptions = {}) {
   const auditRequests: URLSearchParams[] = [];
   const requests: { path: string; method: string }[] = [];
@@ -77,6 +83,16 @@ export function mockPeopleApi({
     const url = new URL(String(input), 'https://synthetic.example.invalid');
     const method = init?.method ?? 'GET';
     requests.push({ path: url.pathname, method });
+    if (method === 'POST' && url.pathname === '/api/users/sync' && syncUsers) {
+      return new Response(JSON.stringify(syncUsers), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (method === 'POST' && url.pathname === '/api/providers/sync' && syncProviders) {
+      return new Response(JSON.stringify(syncProviders), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      });
+    }
     if (method !== 'GET') {
       safetyViolations.push(`${method} ${url.pathname}`);
       throw new Error('Read-only test: mutation forbidden');

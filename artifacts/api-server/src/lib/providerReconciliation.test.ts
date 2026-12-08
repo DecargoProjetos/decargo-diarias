@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Provider } from "@workspace/db";
 import type { Prestador } from "./peopleClient";
 import {
-  normalizeCnpj, needsProviderReview, reconciliationConflict, remoteIdentityConflict,
+  filterActivePrestadores, normalizeCnpj, needsProviderReview, reconciliationConflict, remoteIdentityConflict,
 } from "./providerReconciliation";
 
 const remote: Prestador = {
@@ -15,6 +15,10 @@ const local = {
 } as Provider;
 
 describe("Explicit provider reconciliation rules", () => {
+  it("keeps only prestadores whose People contract is explicitly active", () => {
+    const inactive = { ...remote, id_prestador: 902, tem_contrato_ativo: false };
+    expect(filterActivePrestadores([remote, inactive])).toEqual([remote]);
+  });
   it("validates full CNPJ digits, not partial IDs", () => {
     expect(normalizeCnpj("11.222.333/0001-81")).toBe("11222333000181");
     expect(normalizeCnpj("04.252.011/0001-10")).toBe("04252011000110");

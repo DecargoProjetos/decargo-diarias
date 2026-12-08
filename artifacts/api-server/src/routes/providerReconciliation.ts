@@ -6,7 +6,8 @@ import { requireRole } from "../middlewares/requireAuth";
 import { fetchPrestadores } from "../lib/peopleClient";
 import { getPeopleSyncAccess, peopleUserSyncEnabled, PeopleUserSyncError } from "../lib/peopleUserSync";
 import {
-  isUnreconciledLocal, normalizeCnpj, remoteProviderId, remoteIdentityConflict, reconciliationConflict,
+  filterActivePrestadores, isUnreconciledLocal, normalizeCnpj, remoteProviderId,
+  remoteIdentityConflict, reconciliationConflict,
 } from "../lib/providerReconciliation";
 
 const router = Router();
@@ -19,7 +20,7 @@ router.get("/", requireRole("admin"), async (req, res) => {
     const providers = await db.select().from(providersTable);
     const locals = providers.filter(isUnreconciledLocal);
     const seen = new Set<string>();
-    const candidates = remote.flatMap(p => {
+    const candidates = filterActivePrestadores(remote).flatMap(p => {
       const id = remoteProviderId(p);
       const candidateId = id ?? String(p.id_prestador);
       if (seen.has(candidateId)) return [];
@@ -58,7 +59,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
     // Re-fetch on confirmation: a previous screen snapshot is not authoritative.
     const access = peopleUserSyncEnabled() ? await getPeopleSyncAccess(req) : undefined;
     const remote = await fetchPrestadores(access);
-    const matches = remote.filter(p => remoteProviderId(p) === input.externalId);
+    const matches = filterActivePrestadores(remote).filter(p => remoteProviderId(p) === input.externalId);
     if (matches.length !== 1) {
       res.status(409).json({ error: "A identidade não está mais disponível ou é ambígua no People. Atualize a revisão." });
       return;

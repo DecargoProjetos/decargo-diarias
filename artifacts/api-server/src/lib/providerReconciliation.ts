@@ -29,6 +29,10 @@ export function remoteProviderId(remote: Prestador): string | null {
     ? String(remote.id_prestador) : null;
 }
 
+export function filterActivePrestadores(remote: Prestador[]): Prestador[] {
+  return remote.filter((provider) => provider.tem_contrato_ativo === true);
+}
+
 export function remoteIdentityConflict(remote: Prestador, allRemote: Prestador[]): string | null {
   const id = remoteProviderId(remote);
   if (!id) return "Identificador de prestador inválido no People.";

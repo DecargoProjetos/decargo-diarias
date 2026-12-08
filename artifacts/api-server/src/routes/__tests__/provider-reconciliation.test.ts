@@ -122,6 +122,23 @@ describe("Provider reconciliation HTTP contract and preservation", () => {
     expect(list.status).toBe(200);
     expect(list.data).toContainEqual(expect.objectContaining({ externalId: String(remote[0].id_prestador) }));
   });
+  it("ignores inactive prestadores in sync and identity review", async () => {
+    const { provider } = await localPerson();
+    const inactive = { ...remotePerson(), tem_contrato_ativo: false };
+    remote.push(inactive);
+
+    const result = await request("/providers/sync", {});
+    expect(result.data).toMatchObject({ synced: 2, created: 0, pending: 1, ignoredInactive: 1 });
+    expect(await db.select().from(providersTable).where(eq(providersTable.decargoId, String(inactive.id_prestador)))).toHaveLength(0);
+
+    const list = await request("/providers/reconciliation");
+    expect(list.data).toContainEqual(expect.objectContaining({ externalId: String(remote[0].id_prestador) }));
+    expect(list.data).not.toContainEqual(expect.objectContaining({ externalId: String(inactive.id_prestador) }));
+
+    remote = [inactive];
+    expect((await request("/providers/reconciliation", input(provider, inactive))).status).toBe(409);
+    expect(await db.select().from(providersTable).where(eq(providersTable.id, provider.id))).toHaveLength(1);
+  });
   it.each([false, true])("preserves local user/provider/history and stable ownership (legacy=%s)", async legacy => {
     const { user, provider } = await localPerson(legacy);
     const history = await diaria(provider.id);

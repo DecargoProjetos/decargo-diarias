@@ -3,6 +3,7 @@ import { getGetMeQueryKey, type User } from '@workspace/api-client-react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import PeopleList from './PeopleList';
+import { Toaster } from '@/components/ui/toaster';
 import { admin, auditPage, confirmation, mockPeopleApi, renderUI } from '@/test/peopleFixtures';
 
 const personRow = (name: string) => screen.getByText(name).closest('tr')!;
@@ -14,6 +15,18 @@ const openPerson = async (user: ReturnType<typeof userEvent.setup>, name: string
 };
 
 describe('PeopleList confirmation navigation', () => {
+  it('reports inactive providers ignored by the People sync', async () => {
+    mockPeopleApi({
+      syncUsers: { synced: 0, created: 0, skipped: 0, conflicts: 0, conflictDetails: [] },
+      syncProviders: { synced: 1, created: 0, skipped: 0, ignoredInactive: 1 },
+    });
+    const user = userEvent.setup();
+    renderUI(<><PeopleList /><Toaster /></>);
+    await user.click(await screen.findByRole('button', { name: 'Sincronizar com DECARGO People' }));
+
+    expect(await screen.findByText(/1 prestador\(es\) inativo\(s\) ignorado\(s\)/)).toBeInTheDocument();
+  });
+
   it('uses linkedProviderId for a user, standalone provider ID for another person, and resets the page on reopen', async () => {
     const api = mockPeopleApi({ audit: params => {
       const id = Number(params.get('entityId'));

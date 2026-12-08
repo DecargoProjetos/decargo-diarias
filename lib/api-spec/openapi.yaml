@@ -2278,7 +2278,10 @@ components:
         pending:
           type: integer
           description: Records withheld for explicit administrator identity review
-      required: [synced, created, skipped]
+        ignoredInactive:
+          type: integer
+          description: People provider records ignored because their service contract is inactive
+      required: [synced, created, skipped, ignoredInactive]
 
     UserSyncResult:
       type: object

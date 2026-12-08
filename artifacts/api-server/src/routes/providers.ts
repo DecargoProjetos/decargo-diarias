@@ -8,7 +8,7 @@ import { getPeopleSyncAccess, peopleUserSyncEnabled, PeopleUserSyncError } from 
 import { getGestorTeamIds } from "../lib/gestorTeams";
 import { redactProviderDailyRates } from "../lib/diariaPermissions";
 import providerReconciliationRouter from "./providerReconciliation";
-import { needsProviderReview, remoteProviderId } from "../lib/providerReconciliation";
+import { filterActivePrestadores, needsProviderReview, remoteProviderId } from "../lib/providerReconciliation";
 import { UpdateProviderBody } from "@workspace/api-zod";
 import { updatePerson, PersonUpdateError } from "../lib/updatePerson";
 import { providerAccessActiveSql } from "../lib/providerIdentity";
@@ -102,12 +102,14 @@ router.post("/sync", requireRole("admin"), async (req, res) => {
         `Resposta inesperada da People API (esperava uma lista): ${JSON.stringify(remote).slice(0, 300)}`
       );
     }
+    const activeRemote = filterActivePrestadores(remote);
+    const ignoredInactive = remote.length - activeRemote.length;
 
     const { created, skipped, pending } = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(724091513)`);
       const providers = await tx.select().from(providersTable);
       let created = 0, skipped = 0, pending = 0;
-      for (const p of remote) {
+      for (const p of activeRemote) {
         const decargoId = remoteProviderId(p);
         if (decargoId && providers.some(existing => existing.decargoId === decargoId)) {
           skipped++;
@@ -127,17 +129,17 @@ router.post("/sync", requireRole("admin"), async (req, res) => {
       return { created, skipped, pending };
     });
 
-    req.log.info({ created, skipped }, "Provider sync complete");
+    req.log.info({ created, skipped, pending, ignoredInactive }, "Provider sync complete");
 
     await logAudit({
       entityType: "provider",
       entityId: 0,
       action: "sync",
       actor: req.currentUser!,
-      newValues: { synced: remote.length, created, skipped, pending, timestamp: now },
+      newValues: { synced: remote.length, created, skipped, pending, ignoredInactive, timestamp: now },
     });
 
-    res.json({ synced: remote.length, created, skipped, pending });
+    res.json({ synced: remote.length, created, skipped, pending, ignoredInactive });
   } catch (err) {
     if (err instanceof PeopleUserSyncError) {
       res.status(err.status).json({ error: err.message, code: err.code });

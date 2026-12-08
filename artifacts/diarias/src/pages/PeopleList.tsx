@@ -317,6 +317,7 @@ export default function PeopleList() {
       void queryClient.invalidateQueries({ queryKey: getListUserSyncReportsQueryKey() });
       if (saved.isSuccess && saved.data.report) setUserSyncResult(null);
       const pending = providersResult.status === 'fulfilled' ? providersResult.value?.pending ?? 0 : 0;
+      const ignoredInactive = providersResult.status === 'fulfilled' ? providersResult.value?.ignoredInactive ?? 0 : 0;
       const conflicts = usersResult.status === 'fulfilled' ? usersResult.value?.conflicts ?? 0 : 0;
       const failures = [usersResult, providersResult].filter(
         (r): r is PromiseRejectedResult => r.status === 'rejected'
@@ -327,8 +328,8 @@ export default function PeopleList() {
           (providersResult.status === 'fulfilled' ? providersResult.value?.created ?? 0 : 0);
         toast({
           title: 'Sincronização concluída',
-          description: pending || conflicts
-            ? `${newCount} importada(s); ${pending} prestador(es) aguardando revisão de identidade; ${conflicts} conflito(s) de funcionário ignorado(s).`
+          description: pending || conflicts || ignoredInactive
+            ? `${newCount} importada(s); ${pending} prestador(es) aguardando revisão de identidade; ${conflicts} conflito(s) de funcionário ignorado(s); ${ignoredInactive} prestador(es) inativo(s) ignorado(s).`
             : newCount > 0
             ? `${newCount} nova(s) pessoa(s) importada(s) do DECARGO People.`
             : 'Nenhuma pessoa nova encontrada no DECARGO People.',
@@ -337,7 +338,7 @@ export default function PeopleList() {
         const details = failures.map(f => f.reason?.message).filter(Boolean).join(' | ');
         toast({
           title: failures.length === 2 ? 'Erro na sincronização' : 'Sincronização parcial',
-          description: `${details || 'Não foi possível sincronizar com o DECARGO People.'}${pending ? ` ${pending} prestador(es) aguardam revisão de identidade.` : ''}${conflicts ? ` ${conflicts} conflito(s) de funcionário ignorado(s).` : ''}`,
+          description: `${details || 'Não foi possível sincronizar com o DECARGO People.'}${pending ? ` ${pending} prestador(es) aguardam revisão de identidade.` : ''}${conflicts ? ` ${conflicts} conflito(s) de funcionário ignorado(s).` : ''}${ignoredInactive ? ` ${ignoredInactive} prestador(es) inativo(s) ignorado(s).` : ''}`,
           variant: 'destructive',
         });
       }

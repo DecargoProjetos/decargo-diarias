@@ -644,6 +644,8 @@ export interface SyncResult {
   skipped: number;
   /** Records withheld for explicit administrator identity review */
   pending?: number;
+  /** People provider records ignored because their service contract is inactive */
+  ignoredInactive: number;
 }
 
 export type UserSyncSkippedReason = typeof UserSyncSkippedReason[keyof typeof UserSyncSkippedReason];

@@ -562,7 +562,8 @@ export const SyncProvidersResponse = zod.object({
   "synced": zod.number(),
   "created": zod.number(),
   "skipped": zod.number(),
-  "pending": zod.number().optional().describe('Records withheld for explicit administrator identity review')
+  "pending": zod.number().optional().describe('Records withheld for explicit administrator identity review'),
+  "ignoredInactive": zod.number().describe('People provider records ignored because their service contract is inactive')
 }).describe('Sync is additive-only: it creates providers that don\'t exist locally yet (matched by decargoId) and never touches existing rows, so a manual deactivation (or any other admin edit) in the app is never overwritten by a later sync.')
 
 
