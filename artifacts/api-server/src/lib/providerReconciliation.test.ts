@@ -26,8 +26,10 @@ describe("Explicit provider reconciliation rules", () => {
       expect(normalizeCnpj(invalid)).toBeNull();
     }
   });
-  it("withholds unmatched remote records even when a local name is different", () => {
-    expect(needsProviderReview(remote, [local], [remote])).toBe(true);
+  it("allows unrelated new remote records even when another local provider is unreconciled", () => {
+    expect(needsProviderReview(remote, [local], [remote])).toBe(false);
+    expect(needsProviderReview(remote, [{ ...local, name: remote.titular_do_contrato }], [remote])).toBe(true);
+    expect(needsProviderReview(remote, [{ ...local, cnpj: remote.cnpj }], [remote])).toBe(true);
   });
   it("never establishes identity from a name or coincident numeric domain", () => {
     expect(reconciliationConflict(local, { ...remote, cnpj: null }, [local], undefined, false)).toContain("CNPJ válido");

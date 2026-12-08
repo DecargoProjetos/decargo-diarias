@@ -47,10 +47,9 @@ export function remoteIdentityConflict(remote: Prestador, allRemote: Prestador[]
 }
 
 export function needsProviderReview(remote: Prestador, providers: Provider[], allRemote: Prestador[]): boolean {
-  // The remote contract has no attested personal email. Even dissimilar names
-  // cannot rule out a duplicate local person; withhold until an admin decides.
+  // Withhold remote records that conflict in People or match an existing local
+  // provider by CNPJ or normalized name; distinct active providers sync directly.
   if (remoteIdentityConflict(remote, allRemote)) return true;
-  if (providers.some(isUnreconciledLocal)) return true;
   const cnpj = normalizeCnpj(remote.cnpj);
   return providers.some(p =>
     (cnpj && normalizeCnpj(p.cnpj) === cnpj) ||

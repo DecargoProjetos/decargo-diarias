@@ -13,7 +13,7 @@ const candidates: ProviderReconciliationCandidate[] = [{
 }];
 
 describe('ProviderReconciliationDialog', () => {
-  it('explains the pending queue, global hold, and safe manual paths', async () => {
+  it('explains the pending queue, automatic sync of non-conflicting providers, and safe manual paths', async () => {
     mockPeopleApi({ reconciliation: candidates });
     renderUI(
       <ProviderReconciliationDialog
@@ -24,9 +24,8 @@ describe('ProviderReconciliationDialog', () => {
     );
 
     const note = await screen.findByTestId('reconciliation-explanation');
-    expect(note).toHaveTextContent('Esta fila reúne identidades retornadas pelo People');
-    expect(note).toHaveTextContent('cadastros antigos, não apenas os novos');
-    expect(note).toHaveTextContent('prestador local sem vínculo People');
+    expect(note).toHaveTextContent('prestadores ativos do People que ainda aguardam conciliação');
+    expect(note).toHaveTextContent('importados automaticamente ao sincronizar');
     expect(note).toHaveTextContent('“Atualizar” apenas recarrega a fila');
     expect(note).toHaveTextContent('documento independente');
     expect(note).toHaveTextContent('Importar como pessoa distinta');

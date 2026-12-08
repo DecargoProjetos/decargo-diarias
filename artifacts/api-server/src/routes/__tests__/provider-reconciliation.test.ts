@@ -108,8 +108,9 @@ describe("Provider reconciliation HTTP contract and preservation", () => {
     if (teamId) await db.delete(teamsTable).where(eq(teamsTable.id, teamId));
     if (server) await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve()));
   });
-  it("withholds new remote prestadores instead of duplicating local people on sync/reload", async () => {
+  it("withholds matching remote prestadores instead of duplicating local people on sync/reload", async () => {
     const { provider } = await localPerson();
+    remote = [{ ...remotePerson(), titular_do_contrato: provider.name }];
     const before = await db.select().from(providersTable).where(eq(providersTable.id, provider.id));
     for (let i = 0; i < 2; i++) {
       const result = await request("/providers/sync", {});
@@ -124,15 +125,19 @@ describe("Provider reconciliation HTTP contract and preservation", () => {
   });
   it("ignores inactive prestadores in sync and identity review", async () => {
     const { provider } = await localPerson();
+    const activeDistinct = remotePerson();
     const inactive = { ...remotePerson(), tem_contrato_ativo: false };
-    remote.push(inactive);
+    remote = [activeDistinct, inactive];
 
     const result = await request("/providers/sync", {});
-    expect(result.data).toMatchObject({ synced: 2, created: 0, pending: 1, ignoredInactive: 1 });
+    expect(result.data).toMatchObject({ synced: 2, created: 1, pending: 0, ignoredInactive: 1 });
+    const createdRows = await db.select().from(providersTable).where(eq(providersTable.decargoId, String(activeDistinct.id_prestador)));
+    expect(createdRows).toHaveLength(1);
+    providerIds.push(createdRows[0].id);
     expect(await db.select().from(providersTable).where(eq(providersTable.decargoId, String(inactive.id_prestador)))).toHaveLength(0);
 
     const list = await request("/providers/reconciliation");
-    expect(list.data).toContainEqual(expect.objectContaining({ externalId: String(remote[0].id_prestador) }));
+    expect(list.data).toContainEqual(expect.objectContaining({ externalId: String(activeDistinct.id_prestador) }));
     expect(list.data).not.toContainEqual(expect.objectContaining({ externalId: String(inactive.id_prestador) }));
 
     remote = [inactive];
