@@ -132,7 +132,9 @@ router.post("/", requireRole("admin"), async (req, res) => {
       error: result.error === "duplicate"
         ? result.duplicate.source === "user"
           ? `Já existe um usuário de acesso chamado "${result.duplicate.name}" com correspondência por ${result.duplicate.matchedBy === "email" ? "e-mail" : "nome"}. Pesquise também pelo e-mail na lista Usuários; o cadastro pode estar inativo.`
-          : `Já existe um cadastro de prestador chamado "${result.duplicate.name}" em Pessoas, com correspondência por ${result.duplicate.matchedBy === "email" ? "e-mail" : "nome"}. Prestadores não aparecem na lista Usuários; confira Pessoas antes de criar outro cadastro ou conceder acesso.`
+          : result.duplicate.matchedBy === "email"
+            ? `Já existe um cadastro de prestador chamado "${result.duplicate.name}" em Pessoas, com correspondência por e-mail. Prestadores não aparecem na lista Usuários; confira Pessoas antes de criar outro cadastro ou conceder acesso.`
+            : `Já existe um cadastro de prestador chamado "${result.duplicate.name}" em Pessoas, com correspondência por nome. Para conceder acesso a este prestador, primeiro edite o cadastro dele em Pessoas e inclua o e-mail; depois tente criar o usuário novamente com o mesmo e-mail para confirmar o vínculo.`
         : "A equipe selecionada não existe. Selecione uma equipe válida.",
       code: result.error === "duplicate"
         ? result.duplicate.source === "provider" ? "PROVIDER_ALREADY_REGISTERED" : "PERSON_ALREADY_REGISTERED"

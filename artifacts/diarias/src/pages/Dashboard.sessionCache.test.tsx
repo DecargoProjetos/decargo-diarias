@@ -123,7 +123,7 @@ describe('Recent activity across synthetic authentication sessions', () => {
       expectNoAlfa();
 
       await act(async () => { api.identity.resolve(json(api.user)); });
-      if (role === 'gestor') {
+      if (role !== 'admin') {
         await screen.findByText(/Acesso negado/);
         expect(api.requests.filter(r => r.token === 'Bearer synthetic-beta' &&
           r.path.startsWith('/api/dashboard/'))).toHaveLength(0);
@@ -143,7 +143,7 @@ describe('Recent activity across synthetic authentication sessions', () => {
   );
 
   it('cancels an old refresh and ignores its late response after logout/login', async () => {
-    const api = mockSessions('prestador');
+    const api = mockSessions('admin');
     await cacheAlfa();
     const late = api.delayOldActivity();
     let refresh!: Promise<void>;

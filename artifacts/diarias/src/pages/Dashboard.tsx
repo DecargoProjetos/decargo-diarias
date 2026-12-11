@@ -10,28 +10,30 @@ import { parseDashboardSummary } from '@/lib/dashboard-summary';
 export default function Dashboard() {
   const [isRetryingActivity, setIsRetryingActivity] = useState(false);
   const { data: user } = useGetMe();
-  // Gestor não acessa o Dashboard — só Diárias e a consulta somente leitura
-  // da própria equipe. Só habilita as buscas quando sabemos que não é
-  // gestor, para não disparar a chamada admin/prestador/funcionario-only
-  // (que o backend agora rejeita com 403) antes de checarmos o papel.
-  const isGestor = user?.role === 'gestor';
+  // Dashboard é exclusivo de administradores. Só habilita as buscas quando
+  // sabemos que o usuário é admin, evitando chamadas 403 para outros papéis.
+  const isAdmin = user?.role === 'admin';
   const { data: summary, isLoading: isLoadingSummary, isError: isSummaryError, isFetching: isFetchingSummary, refetch: refetchSummary } = useGetDashboardSummary({
-    query: { enabled: !!user && !isGestor, queryKey: ['getDashboardSummary'], select: parseDashboardSummary },
+    query: { enabled: isAdmin, queryKey: ['getDashboardSummary'], select: parseDashboardSummary },
   });
   const {
     data: activity, isLoading: isLoadingActivity, isError: isActivityError,
     isFetching: isFetchingActivity, refetch: refetchActivity,
   } = useGetRecentActivity({
-    query: { enabled: !!user && !isGestor, queryKey: ['getRecentActivity'] },
+    query: { enabled: isAdmin, queryKey: ['getRecentActivity'] },
   });
 
   if (!user) return <div>Carregando dashboard...</div>;
 
-  if (isGestor) {
-    return <div>Acesso negado. Consulte suas diárias em "Diárias" ou "Diárias da Equipe".</div>;
+  if (!isAdmin) {
+    return (
+      <div>
+        Acesso negado. Consulte suas diárias em "Diárias"{user.role === 'gestor' ? ' ou "Diárias da Equipe"' : ''}.
+      </div>
+    );
   }
 
-  const showFinancials = user?.role !== 'prestador' && user?.role !== 'funcionario';
+  const showFinancials = isAdmin;
 
   return (
     <div className="space-y-6">

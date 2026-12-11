@@ -34,7 +34,7 @@ const report: UserSyncReport = {
   result,
 };
 
-function renderReport(reportResult: UserSyncResult = result) {
+function renderReport(reportResult: UserSyncResult = result, onClose?: () => void) {
   const savedReport = { ...report, result: reportResult };
   return render(<UserSyncConflictReport
     result={reportResult}
@@ -51,13 +51,20 @@ function renderReport(reportResult: UserSyncResult = result) {
     onSelect={vi.fn()}
     onReload={vi.fn()}
     onLocate={vi.fn()}
+    onClose={onClose}
   />);
 }
 
 describe('UserSyncConflictReport', () => {
-  it('shows per-person skip reasons and conflict cause, with correction guidance', async () => {
+  it('starts with skipped details collapsed and toggles them on demand, with conflict guidance and close action', async () => {
     const user = userEvent.setup();
-    renderReport();
+    const onClose = vi.fn();
+    renderReport(result, onClose);
+
+    expect(screen.getByText('Registros ignorados sem conflito')).toBeVisible();
+    expect(screen.queryByText('Pessoa já cadastrada')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Mostrar lista (2)' }));
 
     const existingRow = screen.getByText('Pessoa já cadastrada').closest('li');
     expect(existingRow).toBeVisible();
@@ -68,12 +75,18 @@ describe('UserSyncConflictReport', () => {
     expect(missingEmailRow).toHaveTextContent('O funcionário está sem e-mail no DECARGO People.');
     expect(missingEmailRow).toHaveTextContent('Cadastre um e-mail para o funcionário');
 
+    await user.click(screen.getByRole('button', { name: 'Ocultar lista' }));
+    expect(screen.queryByText('Pessoa já cadastrada')).not.toBeInTheDocument();
+
     const summary = screen.getByText('César Ventura — ID funcionário People 60').closest('summary');
     expect(summary).not.toBeNull();
     expect(within(summary!).getByText(/Motivo: ID de funcionário colide/)).toBeVisible();
 
     await user.click(summary!);
     expect(screen.getByText(/Como corrigir: Confira a conta local indicada/)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Ocultar relatórios de funcionários' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('explains when an older report predates per-person skip details', () => {

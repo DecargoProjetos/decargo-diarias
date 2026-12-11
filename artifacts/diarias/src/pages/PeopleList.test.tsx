@@ -15,6 +15,21 @@ const openPerson = async (user: ReturnType<typeof userEvent.setup>, name: string
 };
 
 describe('PeopleList confirmation navigation', () => {
+  it('hides the employee sync report panel by default and toggles it open and closed', async () => {
+    mockPeopleApi();
+    const user = userEvent.setup();
+    renderUI(<PeopleList />);
+    await screen.findByText('Funcionária Alfa');
+
+    expect(screen.queryByRole('heading', { name: 'Relatórios de funcionários' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Relatórios de funcionários' }));
+    expect(await screen.findByRole('heading', { name: 'Relatórios de funcionários' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Ocultar relatórios de funcionários' }));
+    expect(screen.queryByRole('heading', { name: 'Relatórios de funcionários' })).not.toBeInTheDocument();
+  });
+
   it('reports inactive providers ignored by the People sync', async () => {
     mockPeopleApi({
       syncUsers: { synced: 0, created: 0, skipped: 0, conflicts: 0, conflictDetails: [] },

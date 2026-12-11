@@ -167,4 +167,15 @@ describe('Shell session availability', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expectBlocked();
   });
+
+  it.each(['gestor', 'prestador', 'funcionario'] as const)(
+    'hides Dashboard from Sidebar and redirects %s from / to /diarias',
+    async role => {
+      mockSession(() => json({ ...admin, role }));
+      const { location } = renderShell('/');
+      await waitFor(() => expect(location.history.at(-1)).toBe('/diarias'));
+      expect(screen.queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Diárias' })).toBeInTheDocument();
+    },
+  );
 });

@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import type { UserSyncResult, UserSyncConflict, UserSyncEmployee, UserSyncReport, UserSyncReportPage } from '@workspace/api-client-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/utils';
+import { X } from 'lucide-react';
 
 const REASONS: Record<UserSyncConflict['reasons'][number], string> = {
   employee_id_account_collision: 'ID de funcionário colide com a referência de uma conta com outro e-mail.',
@@ -36,7 +38,7 @@ function Employee({ employee }: { employee: UserSyncEmployee }) {
 }
 
 /** Historical evidence only, not an identity-confirmation surface. */
-export function UserSyncConflictReport({ result, savedReport, failed, loading, historyFailed, unavailable, history, historyLoading, page, selectedReportId, onPageChange, onSelect, onReload, onLocate }: {
+export function UserSyncConflictReport({ result, savedReport, failed, loading, historyFailed, unavailable, history, historyLoading, page, selectedReportId, onPageChange, onSelect, onReload, onLocate, onClose }: {
   result: UserSyncResult | null;
   savedReport: UserSyncReport | null;
   failed: boolean;
@@ -51,7 +53,12 @@ export function UserSyncConflictReport({ result, savedReport, failed, loading, h
   onSelect: (id: string | null) => void;
   onReload: () => void;
   onLocate: (localUserId: number) => void;
+  onClose?: () => void;
 }) {
+  const [showSkippedList, setShowSkippedList] = useState(false);
+  useEffect(() => {
+    setShowSkippedList(false);
+  }, [savedReport?.id, selectedReportId]);
   const skippedDetails = result?.skippedDetails ?? [];
   const alreadyExists = skippedDetails.filter(item => item.reason === 'already_exists').length;
   const missingEmail = skippedDetails.filter(item => item.reason === 'missing_email').length;
@@ -60,9 +67,17 @@ export function UserSyncConflictReport({ result, savedReport, failed, loading, h
     <CardContent className="p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Relatórios de funcionários</h2>
-        <Button variant="outline" size="sm" onClick={onReload} disabled={loading || historyLoading}>
-          {loading ? 'Consultando relatório…' : 'Atualizar relatório salvo'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={onReload} disabled={loading || historyLoading}>
+            {loading ? 'Consultando relatório…' : 'Atualizar relatório salvo'}
+          </Button>
+          {onClose && (
+            <Button variant="ghost" size="sm" onClick={onClose} aria-label="Ocultar relatórios de funcionários">
+              <X className="w-4 h-4 mr-1" />
+              Ocultar
+            </Button>
+          )}
+        </div>
       </div>
       <p className="text-sm text-muted-foreground">
         Execuções concluídas ficam disponíveis por 30 dias. Consultar este relatório não chama o People nem repete a importação.
@@ -119,20 +134,35 @@ export function UserSyncConflictReport({ result, savedReport, failed, loading, h
         </p>
         {result.skipped > 0 && (skippedDetails.length > 0 ? <>
           <section className="rounded border p-3 space-y-2" aria-label="Registros ignorados">
-            <h3 className="text-sm font-semibold">Registros ignorados sem conflito</h3>
-            <p className="text-sm text-muted-foreground">
-              {alreadyExists} já existente(s) no Diárias; {missingEmail} sem e-mail no People.
-            </p>
-            <ul className="space-y-2">
-              {skippedDetails.map((item, index) => (
-                <li key={`${item.employeeId}-${item.reason}-${index}`} className="rounded bg-muted p-3 text-sm break-words">
-                  <strong>{item.name}</strong>
-                  <div>ID funcionário People: <span className="font-mono">{item.employeeId}</span></div>
-                  <div>Motivo: {SKIPPED_REASONS[item.reason]}</div>
-                  <div className="text-muted-foreground">Como agir: {SKIPPED_ACTIONS[item.reason]}</div>
-                </li>
-              ))}
-            </ul>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold">Registros ignorados sem conflito</h3>
+                <p className="text-sm text-muted-foreground">
+                  {alreadyExists} já existente(s) no Diárias; {missingEmail} sem e-mail no People.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-expanded={showSkippedList}
+                onClick={() => setShowSkippedList(prev => !prev)}
+              >
+                {showSkippedList ? 'Ocultar lista' : `Mostrar lista (${skippedDetails.length})`}
+              </Button>
+            </div>
+            {showSkippedList && (
+              <ul className="space-y-2">
+                {skippedDetails.map((item, index) => (
+                  <li key={`${item.employeeId}-${item.reason}-${index}`} className="rounded bg-muted p-3 text-sm break-words">
+                    <strong>{item.name}</strong>
+                    <div>ID funcionário People: <span className="font-mono">{item.employeeId}</span></div>
+                    <div>Motivo: {SKIPPED_REASONS[item.reason]}</div>
+                    <div className="text-muted-foreground">Como agir: {SKIPPED_ACTIONS[item.reason]}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </> : <p className="rounded border p-3 text-sm">
           Este relatório foi criado antes de os motivos dos registros ignorados serem detalhados.

@@ -6,9 +6,8 @@ import { linkedProviderSql } from "../lib/providerIdentity";
 const router = Router();
 
 // GET /api/dashboard/summary
-// Gestor não acessa o Dashboard — apenas Diárias e a consulta somente
-// leitura da própria equipe (ver /api/diarias, já escopado por team_id).
-router.get("/summary", requireRole("admin", "prestador", "funcionario"), async (req, res) => {
+// Dashboard é exclusivo de administradores.
+router.get("/summary", requireRole("admin"), async (req, res) => {
   const me = req.currentUser!;
   const canSeeFinancials = me.role === "admin" || me.role === "gestor";
 
@@ -62,7 +61,7 @@ router.get("/summary", requireRole("admin", "prestador", "funcionario"), async (
 });
 
 // GET /api/dashboard/by-team
-router.get("/by-team", requireRole("admin", "prestador", "funcionario"), async (req, res) => {
+router.get("/by-team", requireRole("admin"), async (req, res) => {
   const me = req.currentUser!;
   const canSeeFinancials = me.role === "admin" || me.role === "gestor";
 
@@ -114,7 +113,7 @@ router.get("/by-team", requireRole("admin", "prestador", "funcionario"), async (
 });
 
 // GET /api/dashboard/by-provider
-router.get("/by-provider", requireRole("admin", "prestador", "funcionario"), async (req, res) => {
+router.get("/by-provider", requireRole("admin"), async (req, res) => {
   const me = req.currentUser!;
   const canSeeFinancials = me.role === "admin" || me.role === "gestor";
 
@@ -165,7 +164,7 @@ router.get("/by-provider", requireRole("admin", "prestador", "funcionario"), asy
 });
 
 // GET /api/dashboard/recent-activity
-router.get("/recent-activity", requireRole("admin", "prestador", "funcionario"), async (req, res) => {
+router.get("/recent-activity", requireRole("admin"), async (req, res) => {
   const me = req.currentUser!;
 
   const conditions: string[] = ["al.entity_type = 'diaria'"];

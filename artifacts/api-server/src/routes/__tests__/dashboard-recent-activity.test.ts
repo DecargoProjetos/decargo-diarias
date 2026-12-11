@@ -180,43 +180,13 @@ describe("GET /dashboard/recent-activity (isolated)", () => {
     },
   );
 
-  it.each(["prestador", "funcionario"] as const)(
-    "limits %s to their own diarias, not actions authored by them or teammates",
+  it.each(["prestador", "funcionario", "gestor"] as const)(
+    "denies %s before any activity query",
     async role => {
-      currentUser = user(role);
-      fixtures = [
-        // An administrator's action on this person's diaria must be visible.
-        { providerId: 11, activity: { ...baseActivity } },
-        // Same team and actor as the viewer: still somebody else's diaria.
-        { providerId: 12, activity: {
-          ...baseActivity, id: 21, diariaId: 101, userId: currentUser.id,
-          userName: currentUser.name, userNameAtAction: currentUser.name,
-        } },
-        { providerId: 13, activity: {
-          ...baseActivity, id: 22, diariaId: 102, teamName: "Equipe B",
-        } },
-      ];
-      const response = await get(null);
-      expect(response.status).toBe(401);
-      expect(state.query).not.toHaveBeenCalled();
-      const ownResponse = await get(
-        "controlled-token", "?userId=3&providerId=12&teamId=999&role=admin",
-      );
-      expect(ownResponse.status).toBe(200);
-      expect(await ownResponse.json()).toEqual([baseActivity]);
-      expectActivitySql(true);
-    },
-  );
-
-  it.each(["prestador", "funcionario"] as const)(
-    "returns no activity for an unlinked %s without dropping the scope",
-    async role => {
-      currentUser = user(role, { teamId: null });
-      linkedProviderId = null;
+      currentUser = user(role, { teamId: 10 });
       const response = await get();
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual([]);
-      expectActivitySql(true);
+      expect(response.status).toBe(403);
+      expect(state.query).not.toHaveBeenCalled();
     },
   );
 

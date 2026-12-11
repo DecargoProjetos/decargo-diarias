@@ -156,7 +156,8 @@ describe("POST /users manual registration (isolated)", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
       code: "PROVIDER_ALREADY_REGISTERED",
-      error: expect.stringContaining("cadastro de prestador"),
+      matchedBy: "name",
+      error: expect.stringMatching(/cadastro de prestador.*edite o cadastro dele em Pessoas e inclua o e-mail/),
     });
     expect(state.providers).toEqual(before);
     expect(state.insert).not.toHaveBeenCalled();

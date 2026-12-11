@@ -162,45 +162,18 @@ beforeEach(() => {
 });
 
 describe.each(endpoints)("GET /dashboard/%s (isolated)", endpoint => {
-  it.each(["prestador", "funcionario"] as const)(
-    "scopes %s by authenticated local identity and hides all financial fields",
+  it.each(["prestador", "funcionario", "gestor"] as const)(
+    "denies %s before querying indicators",
     async role => {
       currentUser = user(role);
       const response = await get(endpoint, "controlled-token",
         "?userId=999&providerId=12&teamId=20&role=admin&canSeeFinancials=true");
-      expect(response.status).toBe(200);
-      const body = await response.json();
-      if (endpoint === "summary") {
-        expect(body).toEqual({ ...counts, ...hiddenMoney });
-        GetDashboardSummaryResponse.parse(body);
-      } else {
-        expect(body).toEqual([{
-          ...(endpoint === "by-team"
-            ? { teamId: 10, teamName: "Equipe A" }
-            : { providerId: 11, providerName: "Pessoa vinculada", teamName: "Equipe A" }),
-          ...groupedCounts(1, endpoint), totalValor: null,
-        }]);
-        (endpoint === "by-team" ? GetDashboardByTeamResponse : GetDashboardByProviderResponse).parse(body);
-      }
+      expect(response.status).toBe(403);
       expect(state.verify).toHaveBeenCalledWith("controlled-token");
       expect(state.limit).toHaveBeenCalledWith(1);
-      expectIndicatorSql(endpoint, true);
+      expect(state.query).not.toHaveBeenCalled();
     },
   );
-
-  it.each([
-    { role: "prestador", teamId: 10 }, { role: "prestador", teamId: null },
-    { role: "funcionario", teamId: 10 }, { role: "funcionario", teamId: null },
-  ] as const)("returns zero/empty indicators for unlinked $role with teamId $teamId", async ({ role, teamId }) => {
-    currentUser = user(role, { teamId });
-    linkedProviderId = null;
-    const response = await get(endpoint);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(endpoint === "summary"
-      ? { ...Object.fromEntries(Object.keys(counts).map(key => [key, 0])), ...hiddenMoney }
-      : []);
-    expectIndicatorSql(endpoint, true);
-  });
 
   it("keeps global counts and financial values for an administrator", async () => {
     const response = await get(endpoint, "controlled-token", "?providerId=11&teamId=10");

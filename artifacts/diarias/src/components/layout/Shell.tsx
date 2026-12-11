@@ -15,10 +15,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
 
   useEffect(() => {
-    if (error?.status === 401) {
+    if (error?.status === 401 && location !== '/login') {
       setLocation('/login');
+    } else if (user && user.role !== 'admin' && location === '/') {
+      setLocation('/diarias', { replace: true });
     }
-  }, [error, setLocation]);
+  }, [error, user, location, setLocation]);
 
   if (location === '/login') {
     return <>{children}</>;

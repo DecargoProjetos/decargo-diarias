@@ -38,7 +38,7 @@ export function Sidebar() {
   };
 
   const navItems = [
-    { name: 'Dashboard', path: '/', icon: LayoutDashboard, roles: ['admin', 'prestador', 'funcionario'] },
+    { name: 'Dashboard', path: '/', icon: LayoutDashboard, roles: ['admin'] },
     { name: 'Diárias', path: '/diarias', icon: FileText, roles: ['admin', 'gestor', 'prestador', 'funcionario'] },
     { name: 'Diárias da Equipe', path: '/diarias-equipe', icon: Users, roles: ['gestor'] },
     { name: 'Relatórios', path: '/relatorios', icon: BarChart3, roles: ['admin'] },

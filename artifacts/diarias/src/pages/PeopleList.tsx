@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDateTime } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { RefreshCw, CheckCircle2, XCircle, Edit2, Trash2, Save, X, UserPlus } from 'lucide-react';
+import { RefreshCw, CheckCircle2, XCircle, Edit2, Trash2, Save, X, UserPlus, FileText } from 'lucide-react';
 import { ManualPersonDialog } from '@/components/ManualPersonDialog';
 import { EnableDiariasDialog } from '@/components/EnableDiariasDialog';
 import { ProviderReconciliationDialog } from '@/components/ProviderReconciliationDialog';
@@ -57,32 +57,34 @@ export default function PeopleList() {
   const queryClient = useQueryClient();
   const { data: currentUser } = useGetMe();
   const isAdmin = currentUser?.role === 'admin';
+  const [showSyncReport, setShowSyncReport] = useState(false);
   const [reportPage, setReportPage] = useState(1);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const reportParams = { page: reportPage, pageSize: 10 };
   const reportHistory = useListUserSyncReports(reportParams, {
     query: {
       queryKey: [...getListUserSyncReportsQueryKey(reportParams), currentUser?.id],
-      enabled: isAdmin, staleTime: 0, gcTime: 0, refetchOnMount: 'always',
+      enabled: isAdmin && showSyncReport, staleTime: 0, gcTime: 0, refetchOnMount: 'always',
     },
   });
   const selectedReport = useGetUserSyncReport(selectedReportId ?? '', {
     query: {
       queryKey: [...getGetUserSyncReportQueryKey(selectedReportId ?? ''), currentUser?.id],
-      enabled: isAdmin && selectedReportId !== null,
+      enabled: isAdmin && showSyncReport && selectedReportId !== null,
       staleTime: 0, gcTime: 0, refetchOnMount: 'always',
     },
   });
   const savedUserSyncReport = useGetLatestUserSyncReport({
     query: {
       queryKey: [...getGetLatestUserSyncReportQueryKey(), currentUser?.id],
-      enabled: isAdmin,
+      enabled: isAdmin && showSyncReport,
       staleTime: 0,
       gcTime: 0,
       refetchOnMount: 'always',
     },
   });
   useEffect(() => {
+    setShowSyncReport(false);
     setSelectedReportId(null);
     setReportPage(1);
     setUserSyncResult(null);
@@ -319,6 +321,9 @@ export default function PeopleList() {
       const pending = providersResult.status === 'fulfilled' ? providersResult.value?.pending ?? 0 : 0;
       const ignoredInactive = providersResult.status === 'fulfilled' ? providersResult.value?.ignoredInactive ?? 0 : 0;
       const conflicts = usersResult.status === 'fulfilled' ? usersResult.value?.conflicts ?? 0 : 0;
+      if (conflicts > 0 || usersResult.status === 'rejected') {
+        setShowSyncReport(true);
+      }
       const failures = [usersResult, providersResult].filter(
         (r): r is PromiseRejectedResult => r.status === 'rejected'
       );
@@ -368,6 +373,14 @@ export default function PeopleList() {
           <Button variant="outline" onClick={() => setIsReconciliationOpen(true)}>
             Revisar vínculos People
           </Button>
+          <Button
+            variant={showSyncReport ? 'secondary' : 'outline'}
+            aria-expanded={showSyncReport}
+            onClick={() => setShowSyncReport(prev => !prev)}
+          >
+            <FileText className="w-4 h-4 mr-2" />
+            {showSyncReport ? 'Ocultar relatórios' : 'Relatórios de funcionários'}
+          </Button>
           <Button onClick={handleSync} disabled={isSyncing} className="bg-indigo-600 hover:bg-indigo-700">
             <RefreshCw className={`w-4 h-4 mr-2 ${isSyncing ? 'animate-spin' : ''}`} />
             Sincronizar com DECARGO People
@@ -375,7 +388,7 @@ export default function PeopleList() {
         </div>
       </div>
 
-      {isAdmin && <UserSyncConflictReport
+      {isAdmin && showSyncReport && <UserSyncConflictReport
         result={selectedReportId ? visibleReport?.result ?? null : userSyncResult ?? visibleReport?.result ?? null}
         savedReport={!selectedReportId && userSyncResult ? null : visibleReport}
         loading={activeReportQuery.isFetching}
@@ -398,6 +411,7 @@ export default function PeopleList() {
           });
         }}
         failed={userSyncFailed}
+        onClose={() => setShowSyncReport(false)}
         onLocate={localUserId => {
           setEditingKey(null);
           setSearchName('');
